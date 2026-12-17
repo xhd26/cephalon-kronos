@@ -1,37 +1,21 @@
 import { useState, lazy, Suspense, useEffect, useRef, useCallback } from 'react';
 import { useMonitoring } from './contexts/MonitoringContext';
-import { formatLastUpdate } from './lib/warframeUtils';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { MonitoringProvider } from './contexts/MonitoringContext';
 import { UpdateProvider, useUpdate } from './contexts/UpdateContext';
-import { Tooltip } from './components/UI';
 import { UiProvider, useUi } from './contexts/UiContext';
-import { AlertTriangle, FolderOpen, BarChart3 } from 'lucide-react';
+import { AlertTriangle, FolderOpen } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, emit } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { loadSettings, getSetting, setSetting } from './lib/settings';
 import LanguagePicker from './components/LanguagePicker';
+import NavRail from './components/shell/NavRail';
+import TopBar from './components/shell/TopBar';
+import WorldPanel from './components/shell/WorldPanel';
+import { NAV_ICON_FILES } from './components/shell/navConfig';
 
-const NAV_ITEMS = [
-{ id: 'dashboard', icon: 'IconDashboard.png', label: 'Dashboard' },
-{ id: 'inventory', icon: 'IconInventory.png', label: 'Inventory' },
-{ id: 'mods', icon: 'Mods.png', label: 'Mods' },
-{ id: 'rivens', icon: 'IconRiven.png', label: 'Rivens' },
-{ id: 'relics', icon: 'IconRelic.png', label: 'Relics' },
-{ id: 'mastery', icon: 'IconMastery.png', label: 'Mastery' },
-{ id: 'notes', icon: 'IconNotes.png', label: 'Notes' },
-{ id: 'maps', icon: 'IconMap.png', label: 'Maps' },
-{ id: 'collectibles', icon: 'GrimoireMarker.png', label: 'Collectibles' },
-{ id: 'checklist', icon: 'IconChecklist.png', label: 'Checklist' },
-{ id: 'adversaries', icon: 'Adversaries.png', label: 'Adversaries' },
-{ id: 'wiki', icon: 'Wiki.png', label: 'Wiki' },
-{ id: 'settings', icon: 'IconSettings.png', label: 'Settings' },
-{ id: 'about', icon: 'IconInfo.png', label: 'About' },
-{ id: 'history', lucide: BarChart3, label: 'History' }];
-
-
-const ICON_NAMES = [...NAV_ITEMS.filter((i) => i.icon).map((i) => i.icon), 'IconKronos.png'];
+const ICON_NAMES = NAV_ICON_FILES;
 
 function useUIIcons(iconNames) {
   const [iconCache, setIconCache] = useState({});
@@ -241,12 +225,37 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarActive, setSidebarActive] = useState(false);
   const [sidebarSide, setSidebarSide] = useState('left');
-  const { lastUpdate, monitorResult, isMonitoring } = useMonitoring();
+  const { lastUpdate, monitorResult, inventoryData } = useMonitoring();
   const { updateState } = useUpdate();
   const [scannerStatus, setScannerStatus] = useState('idle'); // 'idle' | 'waiting' | 'active'
+  const [navPinned, setNavPinned] = useState(false);
+  const [worldPanelOpen, setWorldPanelOpen] = useState(true);
+  const [iconsPath, setIconsPath] = useState('');
 
   const { uiIcon } = useUIIcons(ICON_NAMES);
-  const { t } = useUi();
+
+  // Shell preferences (menu pinned, world panel shown) persist in settings.
+  useEffect(() => {
+    loadSettings().then(() => {
+      setNavPinned(getSetting('shell_nav_pinned', false) === true);
+      setWorldPanelOpen(getSetting('shell_world_panel_open', true) !== false);
+    }).catch(() => {});
+    invoke('get_icons_path').then(setIconsPath).catch(() => {});
+  }, []);
+
+  const toggleNavPinned = () => {
+    setNavPinned((v) => {
+      setSetting('shell_nav_pinned', !v).catch(() => {});
+      return !v;
+    });
+  };
+
+  const toggleWorldPanel = () => {
+    setWorldPanelOpen((v) => {
+      setSetting('shell_world_panel_open', !v).catch(() => {});
+      return !v;
+    });
+  };
 
   useEffect(() => {
     // Poll scanner status every 2s so sidebar dot stays in sync
@@ -291,11 +300,6 @@ function AppContent() {
       const side = e.payload.side;
       if (!containerRef.current) return;
       containerRef.current.classList.toggle('flex-row-reverse', side === 'right');
-      const nav = containerRef.current.querySelector('nav');
-      if (nav) {
-        nav.classList.toggle('border-l', side === 'right');
-        nav.classList.toggle('border-r', side !== 'right');
-      }
       setSidebarSide(side);
     });
     return () => {unsub.then((f) => f());};
@@ -319,114 +323,47 @@ function AppContent() {
     adversaries: <Adversaries />
   };
 
+  const goTo = (id) => setActiveTab(id);
+
   return (
-    <div ref={containerRef} className={`flex h-screen overflow-hidden ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
-      {/* Sidebar */}
-      <nav className={`glass-panel w-20 flex flex-col items-center py-6 gap-4 z-40 relative flex-shrink-0 ${sidebarActive && sidebarSide === 'right' ? 'border-l' : 'border-r'}`}>
-        {/* Logo */}
-        <div className="mb-4 flex-shrink-0">
-          <div className="w-12 h-12 rounded-lg flex items-center justify-center overflow-hidden">
-            <img src={uiIcon('IconKronos.png')} alt="Cephalon Kronos" className="w-full h-full object-contain" />
-          </div>
-        </div>
+    <div className="flex flex-col h-screen overflow-hidden bg-kronos-bg">
+      {!sidebarActive &&
+      <TopBar
+        uiIcon={uiIcon}
+        lastUpdate={lastUpdate}
+        monitorResult={monitorResult}
+        scannerStatus={scannerStatus}
+        updateAvailable={updateState.status === 'available'}
+        onOpenSettings={() => goTo('settings')}
+        worldPanelOpen={worldPanelOpen}
+        onToggleWorldPanel={toggleWorldPanel} />
+      }
 
-        {/* Nav items */}
-        <div className="flex-1 w-full overflow-y-auto py-2 custom-scrollbar">
-          <div className="flex flex-col gap-6 items-center min-h-min pb-4">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <div key={item.id} className="relative">
-                  {item.id === 'settings' && updateState.status === 'available' &&
-                  <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-red-500 rounded-full z-10 shadow-[0_0_6px_rgba(239,68,68,0.8)]" />
-                  }
-                  <Tooltip content={t(`nav.${item.id}`)}>
-                    <button
-                      id={item.id === 'settings' ? 'nav-settings' : undefined}
-                      onClick={() => setActiveTab(item.id)}
-                      className={`
-                        w-12 h-12 flex items-center justify-center rounded-lg
-                        transition-all duration-200 flex-shrink-0
-                        ${isActive ?
-                      'bg-kronos-accent/10 text-kronos-accent shadow-[0_0_15px_rgba(var(--kronos-accent-rgb),0.2)]' :
-                      'text-kronos-dim hover:bg-white/5 hover:text-white'}
-                      `}>
-                      
-                      <div
-                        className="w-7 h-7 flex-shrink-0 transition-opacity duration-200"
-                        style={item.lucide ? {
-                          color: isActive ? 'var(--color-accent, #5590ab)' : 'currentColor',
-                        } : {
-                          backgroundColor: isActive ? 'var(--color-accent, #5590ab)' : 'currentColor',
-                          maskImage: `url(${uiIcon(item.icon)})`,
-                          WebkitMaskImage: `url(${uiIcon(item.icon)})`,
-                          maskSize: 'contain',
-                          WebkitMaskSize: 'contain',
-                          maskRepeat: 'no-repeat',
-                          WebkitMaskRepeat: 'no-repeat',
-                          maskPosition: 'center',
-                          WebkitMaskPosition: 'center',
-                          opacity: isActive ? 1 : 0.6
-                        }}>
-                        {item.lucide ? (() => { const Icon = item.lucide; return <Icon size={28} /> })() : null}
-                      </div>
-                      
-                    </button>
-                  </Tooltip>
-                </div>);
+      <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
+        <NavRail
+          activeTab={activeTab}
+          onSelect={goTo}
+          uiIcon={uiIcon}
+          iconsPath={iconsPath}
+          account={inventoryData?.account}
+          side={sidebarActive ? sidebarSide : 'left'}
+          compact={sidebarActive}
+          pinned={navPinned}
+          onTogglePin={toggleNavPinned}
+          updateAvailable={updateState.status === 'available'} />
 
-            })}
-          </div>
-        </div>
-        {/* Status dots */}
-        <div className="mt-auto flex-shrink-0 flex flex-col items-center gap-3 pt-4 border-t border-white/5 w-full">
-          <div className="text-xs text-kronos-dim text-center leading-snug px-1">
-            {t('last_update')}<br />
-            {formatLastUpdate(lastUpdate)}
-          </div>
-          {/* API monitoring dot */}
-          <div
-            className={`w-3 h-3 rounded-full transition-all duration-300 relative group
-              ${monitorResult === 'success' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' :
-            monitorResult === 'cached' ? 'bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]' :
-            monitorResult === 'error' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]' :
-            'bg-gray-600'}
-            `}>
-            
-            <div className={`absolute top-1/2 -translate-y-1/2 px-3 py-2 glass-panel rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-[9999] shadow-2xl bg-kronos-bg border border-white/10 font-black uppercase text-[10px] tracking-widest text-kronos-accent ${sidebarActive && sidebarSide === 'right' ? 'right-full mr-3' : 'left-full ml-3'}`}>
-              {monitorResult === 'success' ? t('sync.success') : monitorResult === 'cached' ? t('sync.cached') : monitorResult === 'error' ? t('sync.error') : t('sync.offline')}
+        {/* Current screen */}
+        <main className="flex-1 min-w-0 overflow-hidden bg-kronos-bg">
+          <Suspense fallback={
+          <div className="h-full flex items-center justify-center">
+              <div className="w-8 h-8 border-2 border-kronos-accent/20 border-t-kronos-accent rounded-full animate-spin" />
             </div>
-          </div>
-          {/* Scanner dot */}
-          <div
-            className={`w-3 h-3 rounded-full transition-all duration-300 relative group
-              ${scannerStatus === 'active' ? 'bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.6)]' :
-            scannerStatus === 'waiting' ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)] animate-pulse' :
-            scannerStatus === 'stale_offset' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]' :
-            'bg-gray-700'}
-            `
-            }>
-            
-            <div className={`absolute top-1/2 -translate-y-1/2 px-3 py-2 glass-panel rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-[9999] shadow-2xl bg-kronos-bg border border-white/10 font-black uppercase text-[10px] tracking-widest text-kronos-accent ${sidebarActive && sidebarSide === 'right' ? 'right-full mr-3' : 'left-full ml-3'}`}>
-              {scannerStatus === 'active' ? t('scanner.active') :
-              scannerStatus === 'waiting' ? t('scanner.waiting') :
-              scannerStatus === 'stale_offset' ? t('scanner.stale') :
-              t('scanner.idle')}
-            </div>
-          </div>
-        </div>
-      </nav>
+          }>
+            {screens[activeTab]}
+          </Suspense>
+        </main>
 
-      {/* Main content */}
-      <main className="flex-1 overflow-hidden bg-kronos-bg">
-        <Suspense fallback={
-        <div className="h-full flex items-center justify-center">
-            <div className="w-8 h-8 border-2 border-kronos-accent/20 border-t-kronos-accent rounded-full animate-spin" />
-          </div>
-        }>
-          {screens[activeTab]}
-        </Suspense>
-      </main>
+        {!sidebarActive && worldPanelOpen && <WorldPanel iconsPath={iconsPath} />}
 
       {/* ── Resize handle for sidebar mode ── */}
       {sidebarActive &&
@@ -466,6 +403,7 @@ function AppContent() {
           <div className={`w-[2px] h-12 rounded-full bg-white/20 group-hover:bg-kronos-accent/50 transition-colors ${sidebarSide === 'left' ? 'mr-[10px]' : 'ml-[10px]'}`} />
         </div>
       }
+      </div>
     </div>);
 
 }

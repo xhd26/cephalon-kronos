@@ -55,55 +55,11 @@ import {
   timeSince
 } from
   '../lib/warframeUtils';
+import { getCurrentArby, getUpcomingArbies } from '../lib/arbitration';
 
 const LOCATION_BOUNTIES_API = 'https://oracle.browse.wf/location-bounties';
 const BOUNTY_CYCLE_API = 'https://oracle.browse.wf/bounty-cycle';
 
-// ── arbys.txt helpers ──────────────────────────────────────────────────────────
-function parseArbyLine(line, ERg, dict) {
-  const parts = line.split(',');
-  if (parts.length < 2) return null;
-  const tsSec = parseInt(parts[0], 10);
-  const nodeKey = parts[1].trim();
-  const entry = ERg[nodeKey];
-
-  return {
-    ts: tsSec * 1000,
-    node: nodeKey,
-    type: entry?.missionName || entry?.missionType || 'Unknown Mission'
-  };
-}
-
-function getCurrentArby(arbys, ERg, dict) {
-  if (!arbys) return null;
-  const now = Date.now();
-  const lines = arbys.split('\n').map((l) => l.trim()).filter(Boolean);
-  let best = null;
-  for (const line of lines) {
-    const entry = parseArbyLine(line, ERg, dict);
-    if (!entry || isNaN(entry.ts)) continue;
-    const GRACE_PERIOD = 300000; // 5 minutes
-    if (entry.ts <= now + GRACE_PERIOD) best = entry; else
-      break;
-  }
-  return best;
-}
-
-function getUpcomingArbies(arbys, ERg, dict, arbyTiers, count = 5) {
-  if (!arbys) return [];
-  const now = Date.now();
-  const lines = arbys.split('\n').map((l) => l.trim()).filter(Boolean);
-  const results = [];
-  for (const line of lines) {
-    const entry = parseArbyLine(line, ERg, dict);
-    if (entry && !isNaN(entry.ts) && entry.ts > now) {
-      entry.grade = arbyTiers?.[entry.node] || 'F';
-      results.push(entry);
-      if (results.length >= count) break;
-    }
-  }
-  return results;
-}
 
 // ── sp-incursions.txt helpers ──────────────────────────────────────────────────
 function getSpIncursionNodes(spIncursions) {
@@ -385,9 +341,9 @@ export default function Dashboard() {
   }, [fetchBounties]);
 
   // ── Derived data ─────────────────────────────────────────────────────────────
-  const currentArbyRaw = useMemo(() => getCurrentArby(arbys, ERg, dict), [arbys, ERg, dict]);
+  const currentArbyRaw = useMemo(() => getCurrentArby(arbys, ERg), [arbys, ERg]);
   const currentArby = useMemo(() => currentArbyRaw ? { ...currentArbyRaw, grade: arbyTiers?.[currentArbyRaw.node] || 'F' } : null, [currentArbyRaw, arbyTiers]);
-  const upcomingArbies = useMemo(() => getUpcomingArbies(arbys, ERg, dict, arbyTiers, 5), [arbys, ERg, dict, arbyTiers]);
+  const upcomingArbies = useMemo(() => getUpcomingArbies(arbys, ERg, arbyTiers, 5), [arbys, ERg, arbyTiers]);
 
   // ── Timers (world-state cycles) ──────────────────────────────────────────────
   // State labels come from the worldstate API as EN enums (Day/Night/Warm/Cold/
