@@ -67,3 +67,6 @@ src-tauri/gen/
 # Internal issue list
 Issue list.md
 
+
+# local sync helper (not part of the project)
+sync.bat
