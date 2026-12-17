@@ -551,7 +551,6 @@ Cephalon Fragment exclusions: `/Eidolon`, `/Music`, `/FrameFighter`,
 | File | Purpose |
 |------|---------|
 | `.github/workflows/release.yml` | GitHub Actions: build + release for Linux/Windows/macOS |
-| `.github/workflows/discord_release.yml` | Post release notification to Discord |
 | `src-tauri/src/mem_reader.rs` | Native EE.log ring buffer reader |
 | `src-tauri/src/memory_scan.rs` | Native auth token memory scanner |
 
@@ -604,7 +603,6 @@ Cephalon Fragment exclusions: `/Eidolon`, `/Music`, `/FrameFighter`,
 
   .github/
     workflows/release.yml       CI build + release
-    workflows/discord_release.yml
     ISSUE_TEMPLATE/             bug + feature request templates
 
   build_int_{linux,macos,win}/  CI build intermediates
