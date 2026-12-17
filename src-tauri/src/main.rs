@@ -873,7 +873,7 @@ fn compute_group_totals(inv: &Value) -> Value {
 /// Scan Warframe process memory for the auth token, then fetch inventory from
 /// mobile.warframe.com.
 #[tauri::command]
-async fn call_api_helper(_app_handle: tauri::AppHandle) -> Result<Value, String> {
+async fn call_api_helper(app_handle: tauri::AppHandle) -> Result<Value, String> {
     // Find Warframe PID on a blocking thread (reads /proc or uses Win32 API).
     let pid = tokio::task::spawn_blocking(move || {
         crate::log_scanner::get_warframe_pid()
@@ -882,13 +882,27 @@ async fn call_api_helper(_app_handle: tauri::AppHandle) -> Result<Value, String>
     .map_err(|e| format!("Task join error: {e}"))?
     .ok_or_else(|| "Warframe not running".to_string())?;
 
-    // Scan process memory for auth token (blocking I/O).
-    let authz = tokio::task::spawn_blocking(move || {
-        crate::memory_scan::scan_auth(pid)
-    })
-    .await
-    .map_err(|e| format!("Scan task error: {e}"))?
-    .ok_or_else(|| "Could not find auth token in Warframe memory - try logging in first".to_string())?;
+    // Reuse the auth found earlier this session; otherwise scan memory once,
+    // and if the game isn't mid-request right now, start a short watcher that
+    // catches the next request and tells the UI.
+    let authz = match crate::memory_scan::cached_auth() {
+        Some(a) => a,
+        None => {
+            let found = tokio::task::spawn_blocking(move || crate::memory_scan::scan_auth(pid))
+                .await
+                .map_err(|e| format!("Scan task error: {e}"))?;
+            match found {
+                Some(a) => {
+                    crate::memory_scan::set_cached_auth(Some(a.clone()));
+                    a
+                }
+                None => {
+                    crate::memory_scan::start_auth_watch(app_handle.clone());
+                    return Err("Waiting for Warframe to talk to its servers - open the Arsenal, Foundry or Market in-game".to_string());
+                }
+            }
+        }
+    };
 
     elog!("[inventory] auth token found, fetching inventory...");
 
@@ -898,12 +912,22 @@ async fn call_api_helper(_app_handle: tauri::AppHandle) -> Result<Value, String>
     let resp = client.get(&url).send().await.map_err(|e| e.to_string())?;
     let body = resp.bytes().await.map_err(|e| e.to_string())?;
 
-    let value: Value = serde_json::from_slice(&body)
-        .map_err(|e| format!("Invalid JSON from mobile API: {e}"))?;
+    // A rejected or expired auth comes back as non-JSON or a near-empty
+    // object: forget the cached auth and watch for a fresh one.
+    let value: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            crate::memory_scan::set_cached_auth(None);
+            crate::memory_scan::start_auth_watch(app_handle.clone());
+            return Err(format!("Invalid JSON from mobile API: {e}"));
+        }
+    };
 
     // Bare {} means the API returned nothing useful.
     if let Value::Object(ref obj) = value {
         if obj.len() < 5 {
+            crate::memory_scan::set_cached_auth(None);
+            crate::memory_scan::start_auth_watch(app_handle.clone());
             return Err("Empty inventory from API - not logged into Warframe?".to_string());
         }
     }

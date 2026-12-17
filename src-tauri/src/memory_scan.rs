@@ -21,6 +21,55 @@ pub(crate) struct MemRegion {
 static AUTH_LOCATION: Mutex<Option<MemRegion>> = Mutex::new(None);
 static SCAN_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
+/// The game only keeps its API URL (with the auth query) in memory for a few
+/// seconds around each server request, but the nonce in it stays valid for
+/// the whole game session. So once found, the auth string is kept here (in
+/// memory only, never written to disk) and reused until the API rejects it.
+static AUTH_CACHE: Mutex<Option<String>> = Mutex::new(None);
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+pub fn cached_auth() -> Option<String> {
+    AUTH_CACHE.lock().ok().and_then(|c| c.clone())
+}
+
+pub fn set_cached_auth(auth: Option<String>) {
+    if let Ok(mut c) = AUTH_CACHE.lock() {
+        *c = auth;
+    }
+}
+
+/// Watch Warframe's memory every few seconds until the auth query shows up
+/// (which happens whenever the game talks to its servers), then cache it and
+/// emit `inventory-auth-found` so the UI can fetch straight away. Stops when
+/// found, when the game closes, or after 30 minutes. Only one watcher runs.
+pub fn start_auth_watch(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    if cached_auth().is_some() || WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        elog!("[AUTH_WATCH] waiting for Warframe to make a server request");
+        while started.elapsed() < std::time::Duration::from_secs(30 * 60) {
+            if cached_auth().is_some() {
+                break;
+            }
+            let Some(pid) = crate::log_scanner::get_warframe_pid() else {
+                elog!("[AUTH_WATCH] Warframe closed, stopping");
+                break;
+            };
+            if let Some(auth) = scan_auth(pid) {
+                set_cached_auth(Some(auth));
+                elog!("[AUTH_WATCH] auth found after {:?}", started.elapsed());
+                let _ = app.emit("inventory-auth-found", ());
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+    });
+}
+
 pub fn scan_auth(pid: u32) -> Option<String> {
     // Fast path: try the region where auth was found last time.
     if let Ok(cache) = AUTH_LOCATION.lock() {
@@ -95,10 +144,8 @@ fn scan_single_region(pid: u32, region: &MemRegion) -> Option<String> {
 // avoiding duplication of the pattern-matching and extraction logic.
 
 fn scan_chunk_for_auth(buf: &[u8], search_end: usize) -> Option<String> {
-    for i in 0..search_end.saturating_sub(NEEDLE.len()) {
-        if buf[i..i + NEEDLE.len()] != *NEEDLE {
-            continue;
-        }
+    let hay = &buf[..search_end];
+    for i in memchr::memmem::find_iter(hay, NEEDLE) {
         let acct_start = i + NEEDLE.len();
         let acct_end = acct_start + 24;
         if acct_end > search_end {

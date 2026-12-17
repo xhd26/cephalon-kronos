@@ -758,6 +758,17 @@ export function MonitoringProvider({ children }) {
     }
   }, [applyRaw, hasCachedData])
 
+  // The backend watches Warframe's memory until the game makes a server
+  // request; when it catches the auth, sync right away instead of waiting
+  // for the next 3-minute poll.
+  useEffect(() => {
+    const un = listen('inventory-auth-found', () => {
+      setStatusText('Connected to Warframe, syncing…')
+      callApiHelper().catch(() => { })
+    })
+    return () => { un.then((f) => f()) }
+  }, [callApiHelper])
+
   const startMonitoring = useCallback(async (intervalMs = 180_000) => {
     if (isMonitoring) return
     setIsMonitoring(true)

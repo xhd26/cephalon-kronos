@@ -342,7 +342,11 @@ export default function Mastery() {
   // ── Progress bar numbers ───────────────────────────────────────────────────
   const earnedPct = Math.max(0, Math.min(100, progress));
   const hoverPct = hoverXP > 0 && xpNeeded > 0 ? Math.min(100 - earnedPct, hoverXP / xpNeeded * 100) : 0;
-  const rankLabel = currentRank > 30 ? `L${currentRank - 30}` : currentRank;
+  const rankLabel = currentRank;
+  // The progress percentage comes from the shared mastery calculation (it
+  // matches the game); derive the XP numbers from it so they agree with the bar.
+  const shownInto = Math.round(earnedPct / 100 * xpNeeded);
+  const shownLeft = Math.max(0, xpNeeded - shownInto);
 
   const StatBox = ({ icon: Icon, title, rows }) => {
     const pct = overall(rows);
@@ -423,8 +427,8 @@ export default function Mastery() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-2 text-xs">
               <span className="text-kronos-dim tabular-nums">
-                {Math.min(xpIntoRank, xpNeeded).toLocaleString()} / {xpNeeded.toLocaleString()} XP
-                <span className="opacity-70"> · {xpUntilNext.toLocaleString()} {tr('mastery.to_go', 'to go')}</span>
+                {shownInto.toLocaleString()} / {xpNeeded.toLocaleString()} XP
+                <span className="opacity-70"> · {shownLeft.toLocaleString()} {tr('mastery.to_go', 'to go')}</span>
               </span>
               <span className="flex items-center gap-4 text-kronos-dim">
                 <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-kronos-accent" />{tr('mastery.earned_xp', 'Earned XP')}</span>
