@@ -80,11 +80,24 @@ grouped by area. Newest work is at the bottom of each section.
   row of part tiles with have/need.
 - Item cards match Foundry and Mastery (rank bar, forma badge, sources).
 
+## Relic planner (`screens/Relics.jsx`)
+
+- Views: All relics, Owned, Missing (relics you don't own — new
+  `missingRelics` list in the inventory data).
+- Players picker (1–4) for the averages, era and vault filters, sort by
+  name / platinum / ducats, card size control, void traces.
+- Gold-rimmed relic cards: picture with owned count, vaulted badge, a
+  refinement table (owned, average platinum and ducats per opening), and the
+  six rewards as tiles with picture, owned count, a check when the item is
+  already mastered, and a rarity colour bar.
+- Relic rewards carry a picture (the part or item the blueprint builds).
+
 ## Shared card grid (`components/FitGrid.jsx`)
 
 - Cards are drawn at a base width and scaled to fill their column, so closing
   a side panel makes cards bigger instead of stretching them.
-- − / Auto / + control per page (Foundry, Mastery helper, Inventory).
+- − / Auto / + control per page (Foundry, Mastery helper, Inventory,
+  Relic planner).
 
 ## Arbitrations (`screens/Arbitrations.jsx`, `lib/arbiData.js`, `lib/arbiSchedule.js`)
 

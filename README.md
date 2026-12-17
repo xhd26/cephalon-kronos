@@ -16,7 +16,8 @@ companion apps, while staying free, ad-free and open source:
 - The same look and controls on every page (one card style, one filter style,
   one way to resize cards).
 - Features players actually use day to day: Foundry with real filters, a
-  Mastery helper, a sets-first Inventory, and a full Arbitration guide.
+  Mastery helper, a sets-first Inventory, a Relic planner, and a full
+  Arbitration guide.
 - Inventory sync that works reliably with the current game.
 
 Layouts take inspiration from other companion apps, but every line of UI here
@@ -35,6 +36,7 @@ A short overview — see [FORK_CHANGES.md](./FORK_CHANGES.md) for the full list.
 | Foundry | Slide-over panel inside Inventory | Own page: category tabs, Filters popup (11 filters), favourites, compact gold-rimmed cards with part tiles |
 | Mastery | Category counts | Mastery helper: rank progress with hover XP preview, game content / star chart / intrinsics boxes, "best ways to gain mastery" |
 | Inventory | Long list with inline filters | Foundry-style header and filters, gear-only "All", sets view with per-part have/need, Arcanes tab |
+| Relic planner | List of owned relics with expected values | All / Owned / Missing views, refinement table with average platinum and ducats per opening for 1–4 players, reward tiles with pictures, owned counts and mastered checks |
 | Arbitrations | Dashboard card, old tier list | Full section: schedule with map photos, Up next / Next S, range / time zone / clock / tier filters, favourites, desktop alerts, updated tier list |
 | Inventory sync | Missed the game's short-lived login token | Finds it within seconds, keeps it for the session (memory only), syncs immediately |
 | Cards | Fixed sizes | Cards size themselves to the space; − / Auto / + override |
