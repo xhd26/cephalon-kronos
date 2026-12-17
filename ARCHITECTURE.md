@@ -1,5 +1,8 @@
 # Cephalon Kronos - Architecture Overview
 
+> **Fork note:** this file describes the upstream architecture. The fork's new
+> shell, pages and sync changes are listed in [FORK_CHANGES.md](./FORK_CHANGES.md).
+
 Tauri v2 desktop app (Rust backend + React frontend). Reads Warframe inventory
 via the game's mobile API and the live worldstate, then presents both in a
 single UI shell. Also provides real-time overlays that read the game's EE.log

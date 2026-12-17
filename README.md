@@ -1,93 +1,113 @@
-# Cephalon Kronos
+# Cephalon Kronos — xhd26 fork
 
-<p align="center">
-  <img src="https://img.shields.io/github/v/release/glowseeker/cephalon-kronos?label=Release&color=cbd5e1" alt="Release">
-  <img src="https://img.shields.io/github/downloads/glowseeker/cephalon-kronos/total?label=Downloads&color=94a3b8" alt="Downloads">
-  <img src="https://img.shields.io/badge/Windows%20|%20Linux%20|%20macOS-0865e0" alt="Platform">
-  <img src="https://img.shields.io/badge/License-MIT-94a3b8" alt="License">
-  <img src="https://img.shields.io/github/stars/glowseeker/cephalon-kronos?label=Stars&color=cbd5e1" alt="Stars">
-</p>
-
-An open-source desktop companion for Warframe built with React, Rust, and Tauri.
-
-Cephalon Kronos tracks your inventory, relics, rivens and mastery progress,
-provides live world-state data, and real-time OCR-powered overlays and notifications.
-
-## Features
-
-* **Dashboard** - Live world-state data: fissures, sorties, arbitrations, Nightwave, Archon Hunt,
-  Circuit, bounties, 1999 calendar, cycles, Steel Path incursions.
-* **Inventory & Foundry** - Search inventory with filters including prime sets, track foundry
-  blueprints.
-* **Mods** - Browse non-riven mod inventory with search and filtering.
-* **Rivens** - View owned rivens with neural network price prediction with grading and reroll potential analysis.
-* **Relic Management** - Track owned relics grouped by era/name with refinement counts.
-* **Notifications & Overlays** - Overlays for Rivens and fissure rewards, notifications for Arbitrations, Void Fissures, Foundry and more.
-* **Mastery Tracker** - MR progress, starchart completion, mastery XP totals by category.
-* **Notes** - Built in markdown notepad for notes on builds, strategies, etc.
-* **World Maps** - Pannable/zoomable maps for Cambion Drift, Orb Vallis, Duviri,
-  and Plains of Eidolon with support for custom routes.
-* **Checklist & Syndicates** - Daily/weekly task tracking,
-  focus school progress and syndicate standings.
-* **Collectibles** - Track Kuria, somachord, frame fighter fragments, cephalon fragments,
-  Leverian prex cards, open world exploration from inventory data.
-* **Settings** - Theme picker, sync controls, global hotkeys, update triggers.
-
-## FAQ
-
-### Is this safe to use? Will I get banned for this?
-As with all 3rd party software, use this at your own risk. It's open source and thus every single line of code is available for you or anyone else to inspect in the repo. Concerning account security, due to the nature of this being unofficial 3rd party software, Digital Extremes will never endorse or support it, which leaves us to trust their goodwill and their track record with other 3rd party apps.
+A free, open-source Warframe desktop companion and in-game overlay, built on
+[Cephalon Kronos](https://github.com/glowseeker/cephalon-kronos) by glowseeker
+(React + Rust + Tauri, MIT licence).
 
 **This app is not affiliated with Digital Extremes. Use at your own risk.**
 
-### What platforms does this work on?
-Currently this app works on **Windows**, **Linux**, and **macOS**.<br>It should however be noted that:
-- macOS builds haven't been tested yet due to lack of opportunity.
-- Linux builds may be unstable due to variety in Linux distributions and configurations.
-- Game needs to be running in borderless fullscreen for overlays to work.
+## Goal
 
-### How does this work?
-This app is built on a cross-platform stack consisting of Tauri and React. It reads session tokens directly from Warframe's game memory and tails its EE.log ring buffer in real-time to detect relic rewards and mission events. For more details see [ARCHITECTURE.md](./ARCHITECTURE.md).
+Make Kronos feel as clean and easy to use as the popular closed-source
+companion apps, while staying free, ad-free and open source:
 
-### Is it free to use? Does it have ads?
-1. Yes, it's completely free and open-source.
-2. No, it does not have any ads.
+- A tidy app layout: grouped left menu, a live timers panel on the right, and
+  pages built around compact cards you can read at a glance.
+- The same look and controls on every page (one card style, one filter style,
+  one way to resize cards).
+- Features players actually use day to day: Foundry with real filters, a
+  Mastery helper, a sets-first Inventory, and a full Arbitration guide.
+- Inventory sync that works reliably with the current game.
 
-### Does it do ... ?
-Probably; most information that the game exposes is made use of to an extent. For a full list, check the wiki under [features](https://github.com/glowseeker/cephalon-kronos/wiki/Features). If there's something you'd like to see get added or you found a bug, feel free to open an issue on the [issues page](https://github.com/glowseeker/cephalon-kronos/issues).
+Layouts take inspiration from other companion apps, but every line of UI here
+is written from scratch — no code, images, icons, fonts or branding are copied
+from closed-source apps.
 
-## Installation & Usage
+## What's different from the original Kronos
 
-1. Download the version for your OS from the [releases page](https://github.com/glowseeker/cephalon-kronos/releases/latest).
-2. **Windows:** Run the setup and install in preferred folder. **Linux / macOS:** Move the binary into its own folder. 
-3. Launch Warframe.
-4. Open the app, go to **Settings**, and start syncing.
-5. For issues, check the [wiki](https://github.com/glowseeker/cephalon-kronos/wiki).
+A short overview — see [FORK_CHANGES.md](./FORK_CHANGES.md) for the full list.
 
-## Build from Source
+| Area | Original Kronos | This fork |
+|---|---|---|
+| Layout | Icon sidebar, pages side by side | Top bar, grouped hover-submenu menu (Collection / Inventory / Trading / Overview / More), live timers panel; both side panels can be hidden |
+| Profile | — | Mastery rank, data age ("Up to date" / "Using old data"), prime collection bar, platinum / credits / ducats / endo |
+| Themes | Warframe-inspired themes | Adds curated themes (Midnight default, Tokyo Night, Catppuccin, Rosé Pine, Nord, Dracula) and 17 app-inspired palettes |
+| Foundry | Slide-over panel inside Inventory | Own page: category tabs, Filters popup (11 filters), favourites, compact gold-rimmed cards with part tiles |
+| Mastery | Category counts | Mastery helper: rank progress with hover XP preview, game content / star chart / intrinsics boxes, "best ways to gain mastery" |
+| Inventory | Long list with inline filters | Foundry-style header and filters, gear-only "All", sets view with per-part have/need, Arcanes tab |
+| Arbitrations | Dashboard card, old tier list | Full section: schedule with map photos, Up next / Next S, range / time zone / clock / tier filters, favourites, desktop alerts, updated tier list |
+| Inventory sync | Missed the game's short-lived login token | Finds it within seconds, keeps it for the session (memory only), syncs immediately |
+| Cards | Fixed sizes | Cards size themselves to the space; − / Auto / + override |
+| Settings | One long page | General / Overlays / Notifications / Themes tabs |
+| Extras | — | "New item found" notice, test inventory for trying pages without syncing, auto-fit when moving between monitors |
 
-### Prerequisites
+## Using it
 
-* [Rust](https://rustup.rs/) (stable)
-* [Node.js](https://nodejs.org/) (LTS)
-* [pnpm](https://pnpm.io/installation)
+1. Build it (below) or run the dev build.
+2. Start Warframe and log in.
+3. In the app, go to **Settings → General** and turn on **Inventory sync**.
+   The app catches the game's login token the next time the game talks to its
+   servers (opening the Arsenal, Foundry or Market is enough) and syncs.
+4. Want to look around first? Turn on **Settings → General → Test inventory**
+   to fill the app with a made-up account.
 
-**Linux** (Debian/Ubuntu) requires these system packages:
+### Is it safe?
+
+Inventory sync reads Warframe's memory to find the login token the game itself
+uses, then asks Warframe's own servers for your inventory. That is how most
+companion apps work, but it is against Warframe's terms of service, so use it
+at your own risk. The token is only kept in memory while the app runs — it is
+never written to disk or to the log. Everything else (timers, arbitrations,
+fissures) uses public game data and needs no sync.
+
+## Build from source
+
+Prerequisites (Windows):
+
+* [Rust](https://rustup.rs/) (stable, MSVC)
+* [Node.js](https://nodejs.org/) (LTS) and [pnpm](https://pnpm.io/installation)
+* [LLVM](https://github.com/llvm/llvm-project/releases) — the build links with
+  `lld-link` and the OCR crate needs `libclang`
+* Visual Studio Build Tools (C++ workload) and WebView2
+* `src-tauri/data/bin/Warframe-Exporter-CLI.exe` from
+  [Puxtril/Warframe-Exporter](https://github.com/Puxtril/Warframe-Exporter/releases)
+  (git-ignored; used to extract mod and arcane card images)
 
 ```bash
-sudo apt install -y pkg-config build-essential libgtk-3-dev libwebkit2gtk-4.1-dev \
-  librsvg2-dev patchelf clang lld libasound2-dev libssl-dev \
-  libdbus-1-dev libpango1.0-dev libcairo2-dev libarchive-dev libicu-dev libcap-dev
+pnpm install          # frontend dependencies
+pnpm tauri:dev        # run with hot reload
+pnpm tauri build      # release build
 ```
 
-For other distros, install the equivalent packages for your package manager.
+Linux needs the packages listed in [wiki/Build-from-Source.md](./wiki/Build-from-Source.md).
 
-### Build
+## Project layout
 
-```bash
-# Install frontend dependencies
-pnpm install
-
-# Build the Tauri app (bundles Rust backend + React frontend)
-pnpm tauri build
 ```
+src/                  React frontend
+  components/shell/   app shell: top bar, menu, timers panel
+  components/         shared UI (cards grid, notices, primitives)
+  screens/            one file per page
+  lib/                parsers and helpers (inventory, world state, arbitrations…)
+  assets/arbi-maps/   arbitration map photos
+src-tauri/            Rust backend (memory scan, log scanner, OCR, overlays)
+docs/, wiki/          upstream site and wiki pages
+tools/, scripts/      upstream data tools
+```
+
+More detail on how the backend works: [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+## Credits
+
+* [glowseeker](https://github.com/glowseeker) — the original Cephalon Kronos,
+  which this fork is built on.
+* [browse.wf](https://browse.wf) and
+  [warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus)
+  — arbitration schedule and game data.
+* [WFCD](https://github.com/WFCD) — warframe-items data.
+* Arbitration tier list and map photos: from the fork owner's own Arbitration
+  Guide site (ranked by Vitus Essence per minute).
+
+## Licence
+
+MIT — see [LICENSE](./LICENSE). Original work © glowseeker; fork changes by xhd26.

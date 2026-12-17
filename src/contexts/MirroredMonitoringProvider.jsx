@@ -36,12 +36,6 @@ function toMap(data, key) {
   return arr || {}
 }
 
-const ARBY_TIERS = {
-  'SolNode840': 'S', 'SolNode841': 'A', 'SolNode842': 'B', 'SolNode843': 'C',
-  'SolNode844': 'D', 'ClanNode15': 'S', 'ClanNode16': 'A', 'ClanNode17': 'B',
-  'ClanNode18': 'C', 'ClanNode19': 'D', 'SolNode932': 'S', 'SolNode933': 'A',
-  'SolNode934': 'B', 'SolNode935': 'C', 'SolNode936': 'D',
-}
 
 export default function MirroredMonitoringProvider({ children }) {
   const [exportData, setExportData] = useState(null)

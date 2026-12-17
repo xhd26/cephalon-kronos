@@ -87,7 +87,6 @@ export default function Mastery() {
   const [uiPath, setUiPath] = useState('');
   const [hideNonMastery, setHideNonMastery] = useState(false);
   const [wayTab, setWayTab] = useState('easy');
-  const [wayCount, setWayCount] = useState(30);
   const [hoverXP, setHoverXP] = useState(0);
   const cardSize = useGridSize('grid_size_v2.mastery');
 
@@ -251,12 +250,10 @@ export default function Mastery() {
   reduce((s, b) => s + b.earnedXP, 0);
 
   const currentRank = account.mastery_rank;
-  const isLegendary = currentRank > 30;
   const nextRank = currentRank + 1;
   const xpAtCurrent = getXPForRank(currentRank);
   const xpNeeded = getXPNeededFor(nextRank);
   const xpIntoRank = Math.max(0, totalXP - xpAtCurrent);
-  const xpUntilNext = Math.max(0, xpNeeded - xpIntoRank);
   const progress = masteryProgress;
   const isRankUpReady = progress >= 100;
   const currentTitle = t(mrTitleKey(currentRank), currentRank > 30 ? { n: currentRank - 30 } : undefined);
@@ -463,7 +460,7 @@ export default function Mastery() {
               {WAY_TABS.map((w) =>
                 <button
                   key={w.id}
-                  onClick={() => { setWayTab(w.id); setWayCount(30); }}
+                  onClick={() => setWayTab(w.id)}
                   className={`h-8 px-3 rounded-md text-[13px] font-medium transition-all flex items-center gap-2 ${wayTab === w.id ?
                     'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' :
                     'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>

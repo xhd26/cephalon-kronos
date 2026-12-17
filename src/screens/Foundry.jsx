@@ -5,7 +5,7 @@
  * with its components, cost and owned/mastered status.
  */
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { Search, Check, X, Hammer, Timer, ScrollText, Coins, Clock, Star, Sparkles, Dna, Archive, CheckCircle2, SlidersHorizontal, LayoutGrid, PersonStanding, Crosshair, Target, Sword, Puzzle, Rocket, PawPrint } from 'lucide-react';
+import { Search, Check, Hammer, Timer, ScrollText, Star, Sparkles, Dna, Archive, CheckCircle2, SlidersHorizontal, LayoutGrid, PersonStanding, Crosshair, Target, Sword, Puzzle, Rocket, PawPrint } from 'lucide-react';
 import { getSetting, setSetting } from '../lib/settings';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { useUi } from '../contexts/UiContext';
@@ -22,7 +22,6 @@ export default function Foundry() {
   const { t } = useUi();
   const tr = useTr();
   const [searchQuery, setSearchQuery] = useState('');
-  const [visibleCount, setVisibleCount] = useState(24);
   const [foundryFilters, setFoundryFilters] = useState({ crafting: false });
   const cardSize = useGridSize('grid_size_v2.foundry');
   const [category, setCategory] = useState('all');
@@ -57,8 +56,6 @@ export default function Foundry() {
   const craftableItems = useMemo(() => {
     return inventoryData?.craftable ?? [];
   }, [inventoryData]);
-
-  useEffect(() => { setVisibleCount(24); }, [searchQuery, foundryFilters, category, adv]);
 
   // Re-render every second while the Building view is open so countdowns move.
   const [, setTick] = useState(0);
@@ -177,10 +174,6 @@ export default function Foundry() {
   const ACTIVE = 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50';
   const IDLE = 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover';
   const GOOD = 'bg-green-500/15 text-green-300 ring-1 ring-inset ring-green-500/40';
-  const BAD = 'bg-red-500/15 text-red-300 ring-1 ring-inset ring-red-500/40';
-  const INFO = 'bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/40';
-  const MASTERED = 'bg-violet-500/15 text-violet-300 ring-1 ring-inset ring-violet-500/40';
-  const NEUTRAL = 'bg-black/20 text-kronos-dim ring-1 ring-inset ring-kronos-border';
   const pill = (tone) => `inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${tone}`;
 
 

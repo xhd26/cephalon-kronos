@@ -5,78 +5,20 @@
  * arcanes and resources.  Provides categorised tabs and multi-column
  * filtering (e.g., "Owned + Unmastered").
  */
-import { useState, useCallback, useMemo, useEffect, Fragment } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useUi } from '../contexts/UiContext'
 import { resolveGameTerm } from '../lib/gameTerm'
-import { Search, Filter, ArrowUpDown, ArrowUp, ArrowDown, Check, Box, Zap, Gem, X, Layers, Eye, LayoutGrid, Boxes, PersonStanding, Crosshair, PawPrint, Sword, Rocket, Car, Sparkles, Shapes, SlidersHorizontal, CheckCircle2, Archive, Dna, Hammer } from 'lucide-react';
+import { Search, ArrowUpDown, ArrowUp, ArrowDown, Box, Zap, Gem, Layers, LayoutGrid, Boxes, PersonStanding, Crosshair, PawPrint, Sword, Rocket, Car, Sparkles, Shapes, SlidersHorizontal, CheckCircle2, Archive, Dna, Hammer } from 'lucide-react';
 import { maskStyle } from '../components/shell/shellUtils';
 import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
-import { PageLayout, Card, Input, Button, Tabs, MonitorState, Tooltip } from '../components/UI';
+import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ItemDetailPanel from '../components/ItemDetailPanel';
 
 
 
-const ITEMS_PER_PAGE = 48;
 const NOT_GEAR = new Set(['rivens', 'Arcanes', 'arcanes', 'resources', 'resources_enemy', 'prime_parts', 'consumables', 'mods', 'gear', 'keys', 'misc', 'ayatan', 'relics', 'intrinsics']);
-
-const modBgMap = {
-  'Normal Common': 'BronzeBackground.png',
-  'Normal Uncommon': 'SilverBackground.png',
-  'Normal Rare': 'GoldBackground.png',
-  'Normal Legendary': 'LegendaryBackground.png',
-  'Galvanized': 'GalvanizedBackground.png',
-  'Riven': 'SilverBackground.png',
-  'Amalgam': 'AmalgamBackground.png',
-  'Peculiar': 'LegendaryBackground.png',
-  'Plexus Common': 'BronzeBackground.png',
-  'Plexus Uncommon': 'SilverBackground.png',
-  'Plexus Rare': 'GoldBackground.png',
-  'Archon': 'Background.png',
-  'Requiem': 'Background.png',
-  'Antivirus': 'Background.png',
-  'Potency': 'Background.png',
-  'Tome': 'Background.png'
-};
-const modFrameTopMap = {
-  'Normal Common': 'BronzeFrameTop.png',
-  'Normal Uncommon': 'SilverFrameTop.png',
-  'Normal Rare': 'GoldFrameTop.png',
-  'Normal Legendary': 'LegendaryFrameTop.png',
-  'Galvanized': 'GalvanizedFrameTop.png',
-  'Riven': 'RivenFrameTop.png',
-  'Amalgam': 'AmalgamFrameTop.png',
-  'Peculiar': 'PeculiarFrameTop.png',
-  'Plexus Common': 'AvionicModsFrameTopBronze.png',
-  'Plexus Uncommon': 'AvionicModsFrameTopSilver.png',
-  'Plexus Rare': 'AvionicModsFrameTopGold.png',
-  'Archon': null,
-  'Requiem': null,
-  'Antivirus': null,
-  'Potency': null,
-  'Tektolyst': null,
-  'Tome': null
-};
-const modFrameBotMap = {
-  'Normal Common': 'BronzeFrameBottom.png',
-  'Normal Uncommon': 'SilverFrameBottom.png',
-  'Normal Rare': 'GoldFrameBottom.png',
-  'Normal Legendary': 'LegendaryFrameBottom.png',
-  'Galvanized': 'GalvanizedFrameBottom.png',
-  'Riven': 'RivenFrameBottom.png',
-  'Amalgam': 'AmalgamFrameBottom.png',
-  'Peculiar': 'PeculiarFrameBottom.png',
-  'Plexus Common': 'AvionicModsFrameBottomBronze.png',
-  'Plexus Uncommon': 'AvionicModsFrameBottomSilver.png',
-  'Plexus Rare': 'AvionicModsFrameBottomGold.png',
-  'Archon': null,
-  'Requiem': null,
-  'Antivirus': null,
-  'Potency': null,
-  'Tektolyst': null,
-  'Tome': null
-};
 
 export default function Inventory({ initialTab = 'all' } = {}) {
   const { t, locale } = useUi()
@@ -147,11 +89,9 @@ export default function Inventory({ initialTab = 'all' } = {}) {
   const { inventoryData, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress, dropIndex, ExportImages, exportData, cardImagesPath, ExportTextIcons } = useMonitoring();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showFilterSortPanel, setShowFilterSortPanel] = useState(false);
   const [currentFilters, setCurrentFilters] = useState({});
   const [sortCriteria, setSortCriteria] = useState('name');
   const [sortDirection, setSortDirection] = useState('asc');
-  const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE);
   const [primeViewMode, setPrimeViewMode] = useState('sets');
   const [valueMetric, setValueMetric] = useState('plat');
   const [selectedItem, setSelectedItem] = useState(null);
@@ -163,8 +103,6 @@ export default function Inventory({ initialTab = 'all' } = {}) {
   useEffect(() => { invoke('get_mod_frames_path').then((p) => setFramesPath(p)).catch(() => { }); }, []);
   useEffect(() => { invoke('get_ui_path').then((p) => setUiPath(p)).catch(() => { }); }, []);
   useEffect(() => { invoke('get_icons_path').then((p) => setIconsPath(p)).catch(() => { }); }, []);
-
-  useEffect(() => { setVisibleCount(ITEMS_PER_PAGE); }, [activeTab, searchQuery, currentFilters, primeViewMode]);
 
   const handleImgError = useCallback((e) => {
     if (e.target.dataset.wfFallback === 'true') return;
@@ -417,8 +355,6 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     return items;
   }, [tabItems, searchQuery, currentFilters, activeTab, sortCriteria, sortDirection, primeViewMode, valueMetric]);
 
-  const visibleItems = useMemo(() => filteredItems.slice(0, visibleCount), [filteredItems, visibleCount]);
-
   const sortOptions = activeTab === 'prime_parts' && primeViewMode === 'parts'
     ? [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }, { id: 'value', label: t('ui.inventory.sort_value') }]
     : (SORT_CONFIG[activeTab] ?? []);
@@ -432,24 +368,6 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     }
   };
 
-  const modBg = useCallback((mf, item) => {
-    if (!framesPath) return '';
-    if (mf === 'Tektolyst') {
-      // Antique mod frame files are named by the mod's ENGLISH name (e.g.
-      // "Ulashta-Shol.png")  -  the localized name would 404. englishName is
-      // stamped at parse time from the EN dict; fall back to the name.
-      const modName = item?.englishName || item?.name;
-      if (modName) {
-        const src = convertFileSrc(`${framesPath}/${mf}/${modName.replace(/\s+/g, '')}.png`);
-        return src;
-      }
-      return '';
-    }
-    return framesPath && modBgMap[mf] ? convertFileSrc(`${framesPath}/${mf}/${modBgMap[mf]}`) : '';
-  }, [framesPath]);
-  const modFrameTop = useCallback((mf) => framesPath && modFrameTopMap[mf] ? convertFileSrc(`${framesPath}/${mf}/${modFrameTopMap[mf]}`) : '', [framesPath]);
-  const modFrameBot = useCallback((mf) => framesPath && modFrameBotMap[mf] ? convertFileSrc(`${framesPath}/${mf}/${modFrameBotMap[mf]}`) : '', [framesPath]);
-  const isModFrame = useCallback((item) => item.category === 'mods' && framesPath && (modBgMap[item.modFrame] || item.modFrame === 'Tektolyst'), [framesPath]);
 
   const tabLabel = INVENTORY_TABS.find((t) => t.id === activeTab)?.label ?? activeTab;
 
