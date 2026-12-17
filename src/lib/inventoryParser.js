@@ -2054,7 +2054,9 @@ export function parseInventory(raw, exports, dict, locale = 'en', i18nData = nul
         name: resolveName(un, dict, locale, EW, ES, ER, EWf, EA, EM, ECust, EGear, ERecipe),
         rarity: r.rarity,
         tier: r.rarity === 'COMMON' ? 0 : (r.rarity === 'UNCOMMON' ? 1 : 2),
-        ducats: recipe?.primeSellingPrice || itemData?.primeSellingPrice || 0
+        ducats: recipe?.primeSellingPrice || itemData?.primeSellingPrice || 0,
+        // Rewards are blueprints; their picture is the part/item the recipe builds.
+        image: (recipe?.resultType && resolveImage(recipe.resultType, ER, EW, EWf, ES)) || resolveImage(norm, ER, EW, EWf, ES) || null
       };
     };
 
@@ -2121,6 +2123,23 @@ export function parseInventory(raw, exports, dict, locale = 'en', i18nData = nul
     }
   });
   const relics = Object.values(relicGroups);
+
+  // Relics the player doesn't own (one entry per relic, from the Intact
+  // variant) for the Relic planner's "Missing" view.
+  const missingRelics = [];
+  for (const [un, entry] of Object.entries(ERel ?? {})) {
+    if (!entry || (entry.quality && entry.quality !== 'VPQ_BRONZE')) continue;
+    if (!un.includes('/Projections/')) continue;
+    const baseName = (relicNameFromPath(un, ERel) || '').replace(/\s\((Intact|Exceptional|Flawless|Radiant)\)$/, '').trim();
+    if (!baseName || relicGroups[baseName] || missingRelics.some((r) => r.name === baseName)) continue;
+    const rewards = resolveRelicRewards(entry, dict, EW, ES, ER, EWf, EA, EM, ECust, EGear, ERecipe, ERew);
+    if (!rewards.length) continue;
+    missingRelics.push({
+      unique_name: baseName, name: baseName, era: baseName.split(' ')[0] ?? 'Other',
+      vaulted: !!entry.vaultedAt, image: resolveImage(un, ERel), category: 'relics',
+      refinements: { Intact: 0, Exceptional: 0, Flawless: 0, Radiant: 0 }, rewards, owned: false
+    });
+  }
 
   const rivens = [
     ...(raw.RawUpgrades ?? []).filter(u => u.ItemType?.includes('Randomized') || u.ItemType?.includes('RandomMod')).map(u => ({
@@ -2565,7 +2584,7 @@ export function parseInventory(raw, exports, dict, locale = 'en', i18nData = nul
     companion_weapons,
     vehicles: [...archwings, ...kdrives], // Compatibility
     archwings, kdrives,
-    archweapons, necramechs, amps, mods, arcanes, relics, resources, rivens, prime_parts, primeSets, intrinsics, starchart, plexus, all,
+    archweapons, necramechs, amps, mods, arcanes, relics, missingRelics, resources, rivens, prime_parts, primeSets, intrinsics, starchart, plexus, all,
     kitgunChambers, zawStrikes, moaHeads, houndHeads,
 
     // ── Ayatan / Endo ──

@@ -1,457 +1,264 @@
 /**
- * Relics.jsx
+ * Relics.jsx — Relic planner
  *
- * Displays owned Void Relics and their reward pools.
+ * One card per relic: picture with how many you own, vaulted/unvaulted badge,
+ * a refinement table (owned count, average platinum and ducats per opening for
+ * the chosen squad size), and the six rewards with how many of each part you
+ * own and a check when the item it builds is already mastered.
  *
- * DATA FLOW
- * ─────────────────────────────────────────
- * 1. MonitoringContext provides the parsed inventory (including relics).
- * 2. This file groups and filters the relics by Era (Lith, Meso, Neo, Axi, Requiem)
- *    and refinement quality.
- *
- * FEATURES
- * ─────────────────────────────────────────
- * - Search by relic name or reward name (e.g., "Glaive prime").
- * - Filter by Era and refinement status.
- * - Displays all four refinement tiers for each relic in a single card.
+ * Views: All relics (owned + missing), Owned, Missing.
  */
 import { useState, useMemo, useEffect } from 'react';
-import { useUi } from '../contexts/UiContext'
-import { resolveGameTerm } from '../lib/gameTerm'
-import { Search, AlertCircle, Users, Zap, TrendingUp, ChevronUp, ChevronDown } from 'lucide-react';
-import { PageLayout, Input, Card, Tabs, MonitorState } from '../components/UI';
+import { useUi } from '../contexts/UiContext';
+import { resolveGameTerm } from '../lib/gameTerm';
+import { Search, Users, Lock, Unlock, CheckCircle2, ArrowUpDown, ArrowDown, ArrowUp, Boxes, Package, PackageX } from 'lucide-react';
+import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getRelicEV } from '../lib/relicParser';
+import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
+import { getSetting, setSetting } from '../lib/settings';
 
 const ERA_ORDER = ['Lith', 'Meso', 'Neo', 'Axi', 'Requiem', 'Omnia'];
-const QUALITY_ORDER = ['Intact', 'Exceptional', 'Flawless', 'Radiant'];
 const REFINEMENTS = ['Intact', 'Exceptional', 'Flawless', 'Radiant'];
-const REFINEMENT_LABELS = {
-  Intact: 'relics.refinement_intact',
-  Exceptional: 'relics.refinement_exceptional',
-  Flawless: 'relics.refinement_flawless',
-  Radiant: 'relics.refinement_radiant'
-};
+const RARITY_BAR = { COMMON: 'bg-[#b07a4a]', UNCOMMON: 'bg-zinc-300', RARE: 'bg-amber-300' };
+const ACTIVE = 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50';
+const IDLE = 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover';
+const norm = (un) => (un || '').replace('/StoreItems/', '/');
 
 export default function Relics() {
-  const { t, locale } = useUi()
-  const { inventoryData, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress } = useMonitoring();
+  const { t, locale } = useUi();
+  const tl = (key, fallback) => { const v = t(key); return v === key ? fallback : v; };
+  const { inventoryData, rawInventory, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress } = useMonitoring();
+  const [view, setView] = useState(() => getSetting('relics_view', 'owned') || 'owned');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeEra, setActiveEra] = useState('All');
-  const [activeQuality, setActiveQuality] = useState('All');
-  const [vaultFilter, setVaultFilter] = useState('All'); // tristate: 'All' -> 'Vaulted' -> 'Unvaulted' -> 'All'
-  // Tristate cycle handler
-  const cycleVaultFilter = () => {
-    if (vaultFilter === 'All') setVaultFilter('Vaulted');
-    else if (vaultFilter === 'Vaulted') setVaultFilter('Unvaulted');
-    else setVaultFilter('All');
-  };
-  const [squadSize, setSquadSize] = useState(1);
-  const [sortMode, setSortMode] = useState('name'); // 'name' | 'ducat' | 'plat'
-  const [sortOrder, setSortOrder] = useState('desc'); // 'asc' | 'desc'
-  const [evRefinementOverride, setEvRefinementOverride] = useState('Intact'); // quality
-  const [uiPath, setUiPath] = useState('');
+  const [era, setEra] = useState('All');
+  const [vault, setVault] = useState('All'); // All | Unvaulted | Vaulted
+  const [squadSize, setSquadSize] = useState(() => Number(getSetting('relics_squad', 1)) || 1);
+  const [sortMode, setSortMode] = useState('name'); // name | plat | ducats
+  const [sortDesc, setSortDesc] = useState(false);
   const [iconsPath, setIconsPath] = useState('');
+  const [uiPath, setUiPath] = useState('');
+  const cardSize = useGridSize('grid_size_v2.relics');
 
-  useEffect(() => {invoke('get_ui_path').then((p) => setUiPath(p)).catch(() => {});}, []);
-  useEffect(() => {invoke('get_icons_path').then((p) => setIconsPath(p)).catch(() => {});}, []);
+  useEffect(() => { invoke('get_icons_path').then(setIconsPath).catch(() => {}); }, []);
+  useEffect(() => { invoke('get_ui_path').then(setUiPath).catch(() => {}); }, []);
+  const iconSrc = (name) => (iconsPath ? convertFileSrc(`${iconsPath}/${name}.png`) : null);
+  const changeView = (v) => { setView(v); setSetting('relics_view', v).catch?.(() => {}); };
+  const changeSquad = (n) => { setSquadSize(n); setSetting('relics_squad', n).catch?.(() => {}); };
 
-  const relics = inventoryData?.relics ?? [];
-
-  const baseFiltered = relics.filter((r) => {
-    const matchEra = activeEra === 'All' || r.era === activeEra;
-    if (!matchEra) return false;
-
-    const matchQuality = activeQuality === 'All' || r.refinements && r.refinements[activeQuality] > 0;
-    if (!matchQuality) return false;
-
-    const matchVault = vaultFilter === 'All' || (vaultFilter === 'Vaulted' ? !!r.vaulted : !r.vaulted);
-    if (!matchVault) return false;
-
-    const search = searchQuery.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
-    if (search.length === 0) return true;
-
-    const matchName = search.every((word) => r.name.toLowerCase().includes(word));
-    const matchRewards = r.rewards?.some((rw) =>
-    search.every((word) => rw.name.toLowerCase().includes(word))
-    );
-
-    return matchName || matchRewards;
-  });
-
-  const grouped = useMemo(() => {
-    // 1. Prepare data with EV for sorting
-    const enriched = baseFiltered.map((relic) => {
-      const sortedRewards = [...(relic.rewards || [])].sort((a, b) => a.tier - b.tier).map((r) => ({
-        ...r,
-        plat: allPrices[r.uniqueName] ?? 0
-      }));
-
-      const evRefinement = evRefinementOverride;
-
-      const evPlat = getRelicEV(sortedRewards, evRefinement, squadSize, 'plat');
-      const evDucats = getRelicEV(sortedRewards, evRefinement, squadSize, 'ducats');
-
-      // Refinement Gain (Radiant - Intact)
-      const evPlatIntact = getRelicEV(sortedRewards, 'Intact', squadSize, 'plat');
-      const evPlatRadiant = getRelicEV(sortedRewards, 'Radiant', squadSize, 'plat');
-      const evDucatsIntact = getRelicEV(sortedRewards, 'Intact', squadSize, 'ducats');
-      const evDucatsRadiant = getRelicEV(sortedRewards, 'Radiant', squadSize, 'ducats');
-
-      const platGain = evPlatRadiant - evPlatIntact;
-      const ducatGain = evDucatsRadiant - evDucatsIntact;
-      const relicPlat = allPrices[relic.unique_name] ?? 0;
-
-      return { ...relic, evPlat, evDucats, platGain, ducatGain, relicPlat, sortedRewards, evRefinement };
-    });
-
-    // 2. Sort
-    enriched.sort((a, b) => {
-      let res = 0;
-      if (sortMode === 'ducat') res = b.evDucats - a.evDucats;else
-      if (sortMode === 'plat') res = b.evPlat - a.evPlat;else
-      if (sortMode === 'ducat_gain') res = b.ducatGain - a.ducatGain;else
-      if (sortMode === 'plat_gain') res = b.platGain - a.platGain;else
-      res = a.name.localeCompare(b.name);
-
-      return sortOrder === 'desc' ? res : -res;
-    });
-
-    // 3. Group
-    if (sortMode === 'name') {
-      return enriched.reduce((acc, relic) => {
-        const era = relic.era || 'Other';
-        if (!acc[era]) acc[era] = [];
-        acc[era].push(relic);
-        return acc;
-      }, {});
-    } else {
-      const SORT_LABELS = {
-        ducat: t('relics.expected_ducat'),
-        plat: t('relics.expected_platinum'),
-        ducat_gain: t('relics.sort_ducat_gain'),
-        plat_gain: t('relics.sort_plat_gain')
-      };
-      const sortLabel = SORT_LABELS[sortMode] || t('relics.sort_name');
-      const orderLabel = sortOrder === 'desc' ? t('relics.sort_desc') : t('relics.sort_asc');
-      return { [`${t('relics.sorting_by', { label: sortLabel, order: orderLabel })}`]: enriched };
+  // How many of each item the player has (parts, blueprints, resources).
+  const ownedCounts = useMemo(() => {
+    const m = new Map();
+    for (const arr of [rawInventory?.MiscItems, rawInventory?.Recipes]) {
+      for (const it of arr ?? []) {
+        if (!it?.ItemType) continue;
+        m.set(norm(it.ItemType), (m.get(norm(it.ItemType)) ?? 0) + (it.ItemCount ?? 1));
+      }
     }
-  }, [baseFiltered, sortMode, allPrices, squadSize, evRefinementOverride, activeQuality]);
+    return m;
+  }, [rawInventory]);
 
-  const totalFilteredGroups = baseFiltered.length;
-  const totalFilteredItems = baseFiltered.reduce((s, r) => s + Object.values(r.refinements || {}).reduce((a, b) => a + b, 0), 0);
+  // Part -> is the item it builds already mastered?
+  const partMastered = useMemo(() => {
+    const out = new Map();
+    const byName = new Map((inventoryData?.all ?? []).map((i) => [i.name, i]));
+    for (const set of Object.values(inventoryData?.primeSets ?? {})) {
+      const parent = byName.get(set.name) ?? byName.get(`${set.name} Prime`);
+      for (const p of set.parts ?? []) if (p.unique_name) out.set(norm(p.unique_name), !!parent?.mastered);
+    }
+    return out;
+  }, [inventoryData]);
 
-  const iconSrc = (name) => iconsPath ? convertFileSrc(`${iconsPath}/${name}.png`) : null;
+  const relics = useMemo(() => {
+    const owned = inventoryData?.relics ?? [];
+    const missing = inventoryData?.missingRelics ?? [];
+    const list = view === 'owned' ? owned : view === 'missing' ? missing : [...owned, ...missing];
+    const words = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = list.filter((r) => {
+      if (era !== 'All' && r.era !== era) return false;
+      if (vault === 'Vaulted' && !r.vaulted) return false;
+      if (vault === 'Unvaulted' && r.vaulted) return false;
+      if (!words.length) return true;
+      const hay = (r.name + ' ' + (r.rewards ?? []).map((x) => x.name).join(' ')).toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    const enriched = filtered.map((r) => {
+      const rewards = [...(r.rewards ?? [])].sort((a, b) => a.tier - b.tier).map((x) => ({ ...x, plat: allPrices?.[x.uniqueName] ?? 0 }));
+      const ownedLevels = REFINEMENTS.filter((q) => (r.refinements?.[q] ?? 0) > 0);
+      const rows = (ownedLevels.length ? ownedLevels : ['Intact', 'Radiant']).map((q) => ({
+        q, count: r.refinements?.[q] ?? 0,
+        plat: getRelicEV(rewards, q, squadSize, 'plat'),
+        ducats: getRelicEV(rewards, q, squadSize, 'ducats')
+      }));
+      const total = REFINEMENTS.reduce((s, q) => s + (r.refinements?.[q] ?? 0), 0);
+      const best = rows.reduce((a, b) => (b.plat > a.plat ? b : a), rows[0]);
+      return { ...r, rewards, rows, total, bestPlat: best?.plat ?? 0, bestDucats: Math.max(...rows.map((x) => x.ducats)) };
+    });
+    enriched.sort((a, b) => {
+      let d = 0;
+      if (sortMode === 'plat') d = b.bestPlat - a.bestPlat;
+      else if (sortMode === 'ducats') d = b.bestDucats - a.bestDucats;
+      else d = (ERA_ORDER.indexOf(a.era) - ERA_ORDER.indexOf(b.era)) || a.name.localeCompare(b.name, undefined, { numeric: true });
+      return sortDesc ? -d : d;
+    });
+    return enriched;
+  }, [inventoryData, view, era, vault, searchQuery, allPrices, squadSize, sortMode, sortDesc]);
 
-  const SORT_OPTIONS = [
-    { id: 'name', label: t('relics.sort_name'), icon: null },
-    { id: 'ducat', label: t('relics.sort_ducat'), icon: iconSrc('Ducats') },
-    { id: 'plat', label: t('relics.sort_plat'), icon: iconSrc('Platinum') },
-    { id: 'ducat_gain', label: t('relics.sort_ducat_gain'), icon: iconSrc('Ducats') },
-    { id: 'plat_gain', label: t('relics.sort_plat_gain'), icon: iconSrc('Platinum') }
-  ];
+  const ownedTotal = (inventoryData?.relics ?? []).reduce((s, r) => s + REFINEMENTS.reduce((a, q) => a + (r.refinements?.[q] ?? 0), 0), 0);
+  const eras = ['All', ...ERA_ORDER.filter((e) => [...(inventoryData?.relics ?? []), ...(inventoryData?.missingRelics ?? [])].some((r) => r.era === e))];
 
-  const eraTabs = ['All', ...ERA_ORDER, 'Other'].
-  filter((e) => e === 'All' || relics.some((r) => r.era === e)).
-  map((e) => ({
-    id: e,
-    label: e === 'All' ? t('relics.all') : e === 'Other' ? t('relics.other') : t('eras.' + e),
-    icon: e !== 'All' && e !== 'Other' ? iconSrc(e) : null
-  }));
+  const sortBtn = (id, label, icon) =>
+    <button
+      key={id}
+      onClick={() => { if (sortMode === id) setSortDesc((d) => !d); else { setSortMode(id); setSortDesc(false); } }}
+      className={`h-full px-2.5 rounded-md text-[13px] font-medium transition-all flex items-center gap-1 ${sortMode === id ? ACTIVE : IDLE}`}>
+      {icon && <img src={icon} className="w-3.5 h-3.5 object-contain" alt="" />}{label}
+      {sortMode === id && (sortDesc ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+    </button>;
 
-  const qualityTabs = ['All', ...QUALITY_ORDER].map((q) => ({ id: q, label: q === 'All' ? t('relics.all') : t(REFINEMENT_LABELS[q]) }));
-
-  const renderHeaderPanel = () =>
-  <div className="flex flex-col gap-2">
+  const headerPanel =
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {/* Search Bar */}
+        <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10">
+          {[['all', tl('relics.view_all', 'All relics'), Boxes], ['owned', tl('relics.view_owned', 'Owned'), Package], ['missing', tl('relics.view_missing', 'Missing'), PackageX]].map(([id, label, Icon]) =>
+            <button key={id} onClick={() => changeView(id)} className={`h-full px-3 rounded-md text-[13px] font-medium transition-all flex items-center gap-2 ${view === id ? ACTIVE : IDLE}`}>
+              <Icon size={14} />{label}
+            </button>
+          )}
+        </div>
         <div className="relative flex-1 min-w-[200px] group">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-kronos-dim group-focus-within:text-kronos-accent transition-colors" size={18} />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-kronos-dim group-focus-within:text-kronos-accent transition-colors" size={16} />
           <Input
-          placeholder={t('relics.search')}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-12 bg-black/20 border-white/5 h-[36px]" />
+            placeholder={t('relics.search')}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
         </div>
-
-        {/* Squad Size */}
-        <div className="flex items-center gap-1 p-1 bg-black/20 rounded-xl border border-white/5 h-[36px] px-2">
-          <Users size={14} className="text-kronos-dim" />
-          <span className="text-[9px] font-black uppercase text-kronos-dim tracking-wider">{t('relics.squad')}</span>
-          <div className="flex gap-0.5">
-            {[1, 2, 3, 4].map((size) =>
-          <button
-            key={size}
-            onClick={() => setSquadSize(size)}
-            className={`w-6 h-6 rounded-lg text-[10px] font-black transition-all ${squadSize === size ? 'bg-kronos-accent text-kronos-bg' : 'text-kronos-dim hover:text-white'}`}>
-                {size}
-              </button>
+        <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10" title={tl('relics.players_opening', 'Players opening this relic')}>
+          <Users size={14} className="text-kronos-dim mx-1.5" />
+          {[1, 2, 3, 4].map((n) =>
+            <button key={n} onClick={() => changeSquad(n)} className={`h-full min-w-[2rem] px-2 rounded-md text-[13px] font-medium transition-all ${squadSize === n ? ACTIVE : IDLE}`}>{n}</button>
           )}
-          </div>
         </div>
+        <GridSizeControl size={cardSize} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        {eras.map((e) =>
+          <button key={e} onClick={() => setEra(e)} className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-all flex items-center gap-1.5 ${era === e ? ACTIVE : IDLE}`}>
+            {e !== 'All' && iconSrc(e) && <img src={iconSrc(e)} className="w-4 h-4 object-contain" alt="" />}
+            {e === 'All' ? t('relics.all') : t('eras.' + e)}
+          </button>
+        )}
+        <span className="w-px h-5 bg-kronos-border mx-1" />
+        {[['All', tl('relics.filter_any', 'Any')], ['Unvaulted', tl('relics.badge_unvaulted', 'Unvaulted')], ['Vaulted', tl('relics.badge_vaulted_word', 'Vaulted')]].map(([id, label]) =>
+          <button key={id} onClick={() => setVault(id)} className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-all ${vault === id ? ACTIVE : IDLE}`}>{label}</button>
+        )}
+        <div className="ml-auto flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-9">
+          <ArrowUpDown size={13} className="text-kronos-dim mx-1.5" />
+          {sortBtn('name', t('relics.sort_name'))}
+          {sortBtn('plat', tl('relics.sort_plat_short', 'Platinum'), iconSrc('Platinum'))}
+          {sortBtn('ducats', tl('relics.sort_ducats_short', 'Ducats'), iconSrc('Ducats'))}
+        </div>
+        {inventoryData?.account &&
+          <div className="flex items-center gap-2 h-9 px-2.5 rounded-lg bg-black/20 ring-1 ring-inset ring-kronos-border" title={resolveGameTerm('/Lotus/Language/Items/VoidTearDrop', locale)}>
+            {uiPath && <img src={convertFileSrc(`${uiPath}/VoidTraces.png`)} alt="" className="w-5 h-5 object-contain" />}
+            <span className="text-[13px] font-semibold text-kronos-text tabular-nums">{inventoryData.account.void_traces}<span className="text-kronos-dim font-normal"> / {inventoryData.account.void_traces_max}</span></span>
+          </div>}
+      </div>
+      <p className="text-[11px] text-kronos-dim/80 -mt-1">
+        {tl('relics.values_note', 'Average values for opening one relic')} · {squadSize} {squadSize === 1 ? tl('relics.player', 'player') : tl('relics.players', 'players')}
+        {isPriceLoading && <span className="text-kronos-accent"> · {priceFetchProgress ? `fetching prices ${priceFetchProgress.current}/${priceFetchProgress.total}` : t('ui.inventory.fetching_prices')}</span>}
+      </p>
+    </div>;
 
-        {/* Refinement Override (for EV calculation) */}
-        <div className="flex items-center gap-1 p-1 bg-black/20 rounded-xl border border-white/5 h-[36px] px-2">
-          <Zap size={14} className="text-kronos-dim" />
-          <span className="text-[9px] font-black uppercase text-kronos-dim tracking-wider">{t('relics.target')}</span>
-          <div className="flex gap-0.5">
-            {QUALITY_ORDER.map((q) =>
-          <button
-            key={q}
-            onClick={() => setEvRefinementOverride(q)}
-            className={`w-6 h-6 rounded-lg text-[10px] font-black uppercase transition-all ${evRefinementOverride === q ? 'bg-kronos-accent text-kronos-bg' : 'text-kronos-dim hover:text-white'}`}
-            title={t(REFINEMENT_LABELS[q])}>
-                {q.charAt(0)}
-              </button>
-          )}
-          </div>
+  const renderCard = (r) =>
+    <div key={r.unique_name + (r.owned ? '' : '-m')} className={`card-rim rounded-xl overflow-hidden flex flex-col bg-kronos-surface bg-gradient-to-b from-amber-200/[0.07] to-transparent ${r.owned ? '' : 'opacity-75 hover:opacity-100'}`}>
+      {/* Header */}
+      <div className="flex items-center gap-3 px-3 pt-3 pb-2.5">
+        <div className="relative w-16 h-16 rounded-lg bg-black/25 flex items-center justify-center flex-shrink-0 p-1">
+          {r.image ? <img src={r.image} alt="" loading="lazy" className="max-w-full max-h-full object-contain" /> : <Boxes size={22} className="text-kronos-dim" />}
+          <span className="absolute -bottom-1.5 -right-1.5 h-5 px-1.5 rounded-md bg-kronos-bg ring-1 ring-inset ring-white/15 text-[12px] font-bold leading-5 text-kronos-text tabular-nums">×{r.total}</span>
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-[20px] font-semibold text-kronos-text leading-tight truncate">{r.name.replace(/ Relic$/, '')}</p>
+          <span className={`inline-flex items-center gap-1 mt-1 h-6 px-2 rounded-md text-xs font-medium ring-1 ring-inset ${r.vaulted ? 'bg-amber-500/10 text-amber-300 ring-amber-500/30' : 'bg-black/20 text-kronos-text/85 ring-kronos-border'}`}>
+            {r.vaulted ? <Lock size={12} /> : <Unlock size={12} />}{r.vaulted ? tl('relics.badge_vaulted_word', 'Vaulted') : tl('relics.badge_unvaulted', 'Unvaulted')}
+          </span>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Era Filter */}
-        <Tabs tabs={eraTabs} activeTab={activeEra} onChange={setActiveEra} />
-
-        {/* Inventory Quality Filter */}
-        <Tabs tabs={qualityTabs} activeTab={activeQuality} onChange={setActiveQuality} />
-
-        {/* Vaulted Filter (tristate button) */}
-        <button
-          onClick={cycleVaultFilter}
-          className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase transition-all whitespace-nowrap ${
-            vaultFilter === 'Unvaulted' ? 'bg-kronos-accent text-kronos-bg' :
-            vaultFilter === 'Vaulted' ? 'bg-red-500/20 text-red-400' :
-            'text-kronos-dim hover:text-white hover:bg-white/5'
-          }`}>
-          {vaultFilter === 'All' ? t('relics.vault_show_all') : vaultFilter === 'Vaulted' ? t('relics.vault_show_vaulted') : t('relics.vault_show_unvaulted')}
-        </button>
-
-        {/* Sort Controls */}
-        <div className="flex bg-black/20 rounded-xl p-0.5 border border-white/5 gap-0.5 h-[34px]">
-          {SORT_OPTIONS.map((mode) => {
-          const isActive = sortMode === mode.id;
-          return (
-            <button
-              key={mode.id}
-              onClick={() => {
-                if (isActive) {
-                  setSortOrder((prev) => prev === 'desc' ? 'asc' : 'desc');
-                } else {
-                  setSortMode(mode.id);
-                  setSortOrder('desc');
-                }
-              }}
-              className={`px-3 py-1 rounded-lg text-[10px] uppercase tracking-wider transition-all duration-300 whitespace-nowrap font-sans flex items-center gap-1 ${isActive ? 'bg-kronos-accent text-kronos-bg font-black' : 'text-kronos-dim hover:text-white hover:bg-white/5'}`}>
-                {mode.icon && <img src={mode.icon} className="w-3.5 h-3.5 object-contain" alt="" />}
-                {mode.label}
-                {isActive && (sortOrder === 'desc' ? <ChevronDown size={11} className="text-current" /> : <ChevronUp size={11} className="text-current" />)}
-              </button>);
-          })}
+      {/* Refinement table */}
+      <div className="mx-3 rounded-lg bg-black/20 ring-1 ring-inset ring-white/[0.06] overflow-hidden">
+        <div className="grid grid-cols-[1fr_3.5rem_3.5rem_3.5rem] items-center gap-2 px-3 h-7 text-[11px] text-kronos-dim border-b border-white/[0.06]">
+          <span>{tl('relics.col_refinement', 'Refinement')}</span>
+          <span className="text-right">{tl('relics.col_owned', 'Owned')}</span>
+          <span className="flex items-center justify-end gap-1">{iconSrc('Platinum') && <img src={iconSrc('Platinum')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
+          <span className="flex items-center justify-end gap-1">{iconSrc('Ducats') && <img src={iconSrc('Ducats')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
         </div>
-
-        {/* Void Traces - Aligned Right in the same row */}
-        {inventoryData?.account &&
-      <div className="ml-auto flex items-center gap-2 bg-black/20 px-2 rounded-xl border border-white/5 h-[34px]">
-            {uiPath && <img src={convertFileSrc(`${uiPath}/VoidTraces.png`)} alt="" className="w-6 h-6 object-contain" />}
-            <div className="flex flex-col items-end">
-              <span className="text-[8px] font-black text-kronos-accent uppercase tracking-widest leading-none mb-0.5">{resolveGameTerm('/Lotus/Language/Items/VoidTearDrop', locale)}</span>
-              <span className="text-sm font-black text-kronos-text leading-none">
-                {inventoryData.account.void_traces}
-                <span className="text-kronos-dim text-[10px] ml-1">/ {inventoryData.account.void_traces_max}</span>
-              </span>
-            </div>
+        {r.rows.map((row) =>
+          <div key={row.q} className="grid grid-cols-[1fr_3.5rem_3.5rem_3.5rem] items-center gap-2 px-3 h-8 text-[14px]">
+            <span className="text-kronos-text">{t(`relics.refinement_${row.q.toLowerCase()}`) === `relics.refinement_${row.q.toLowerCase()}` ? row.q : t(`relics.refinement_${row.q.toLowerCase()}`)}</span>
+            <span className={`text-right tabular-nums ${row.count > 0 ? 'text-kronos-dim' : 'text-kronos-dim/50'}`}>×{row.count}</span>
+            <span className="text-right tabular-nums font-semibold text-kronos-text">{isPriceLoading ? '…' : row.plat.toFixed(1)}</span>
+            <span className="text-right tabular-nums font-semibold text-amber-200">{row.ducats.toFixed(1)}</span>
           </div>
-      }
+        )}
+      </div>
+
+      {/* Rewards */}
+      <div className="grid grid-cols-2 gap-1.5 p-3">
+        {r.rewards.map((x, i) => {
+          const have = ownedCounts.get(norm(x.uniqueName)) ?? 0;
+          const mastered = partMastered.get(norm(x.uniqueName));
+          return (
+            <Tooltip
+              key={i}
+              position="top"
+              content={
+                <div className="space-y-0.5">
+                  <p className="text-[12px] font-semibold text-kronos-text">{x.name}</p>
+                  <p className="text-[11px] text-kronos-dim">{x.rarity === 'RARE' ? 'Rare' : x.rarity === 'UNCOMMON' ? 'Uncommon' : 'Common'}{x.plat > 0 ? ` · ${x.plat} plat` : ''}{x.ducats > 0 ? ` · ${x.ducats} ducats` : ''}</p>
+                  {mastered && <p className="text-[11px] text-emerald-300">Item already mastered</p>}
+                </div>
+              }>
+              <div className={`relative flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg ring-1 ring-inset min-w-0 ${have > 0 ? 'bg-amber-200/[0.08] ring-amber-200/25' : 'bg-black/25 ring-white/[0.06]'}`}>
+                <span className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r ${RARITY_BAR[x.rarity] || RARITY_BAR.COMMON}`} />
+                <div className="w-8 h-8 flex items-center justify-center flex-shrink-0">
+                  {x.image ? <img src={x.image} alt="" loading="lazy" className="max-w-full max-h-full object-contain" /> : <Boxes size={16} className="text-kronos-dim/50" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-kronos-text truncate">{x.name}</p>
+                  <p className="flex items-center gap-1.5 text-[12px] leading-tight">
+                    {have > 0 && <span className="text-amber-200 tabular-nums">{tl('relics.col_owned', 'Owned')} ×{have}</span>}
+                    {mastered && <CheckCircle2 size={13} className="text-emerald-300 flex-shrink-0" />}
+                    {!have && !mastered && <span className="text-kronos-dim/60">—</span>}
+                  </p>
+                </div>
+              </div>
+            </Tooltip>
+          );
+        })}
       </div>
     </div>;
 
-
   return (
     <PageLayout
-      titleKey="screen.relics"
-      subtitle={t('relics.subtitle', { groups: totalFilteredGroups, items: totalFilteredItems })}
-      headerPanel={renderHeaderPanel()}>
-      
-      <div className="space-y-4 pt-2">
-        {isInventoryLoading ?
+      title={tl('nav.relic_planner', 'Relic planner')}
+      subtitle={`${relics.length} ${relics.length === 1 ? 'relic' : 'relics'} · ${ownedTotal} owned`}
+      headerPanel={headerPanel}>
+      {(isInventoryLoading && !inventoryData) || inventoryData === undefined ?
         <MonitorState isLoading className="py-20" /> :
         !inventoryData ?
-        <MonitorState className="py-20" /> :
-        totalFilteredGroups === 0 ?
-        <Card glow>
-            <div className="text-center py-12">
-              <p className="text-kronos-dim">
-                {relics.length === 0 ? t('relics.no_relics_inventory') : t('relics.no_relics_search')}
-              </p>
-            </div>
-          </Card> :
-
-        <>
-            <div className="flex justify-between items-end px-1">
-              <div className="flex items-center gap-4">
-                {isPriceLoading && priceFetchProgress &&
-              <span className="text-[10px] font-black uppercase text-kronos-accent flex items-center gap-2">
-                    <div className="flex gap-0.5">
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                    </div>{t('inventory.fetching_plat')}
-                {priceFetchProgress.current}{t('inventory.fetching_of')}{priceFetchProgress.total}...
-                  </span>
-              }
-                {isPriceLoading && !priceFetchProgress &&
-              <span className="text-[10px] font-black uppercase text-kronos-accent flex items-center gap-2">
-                    <div className="flex gap-0.5">
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                    </div>{t('ui.inventory.fetching_prices')}
-
-              </span>
-              }
-
-              </div>
-            </div>
-
-            <div className="space-y-12 pb-12">
-              {Object.entries(grouped).sort(([a], [b]) => ERA_ORDER.indexOf(a) - ERA_ORDER.indexOf(b)).map(([era, eraRelics]) =>
-            <div key={era} className="space-y-4">
-                  <h3 className="font-black text-sm uppercase tracking-[0.2em] text-kronos-accent border-b border-kronos-accent/20 pb-1 ml-1">
-                    {ERA_ORDER.includes(era) ? t('eras.' + era) : era}
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-                    {eraRelics.map((item, idx) => {
-                  const refinements = item.refinements || {};
-                  const activeLevels = REFINEMENTS.filter((q) => (refinements[q] || 0) > 0);
-
-                  let countLabel = '';
-                  if (activeLevels.length === 1) {
-                    countLabel = `${t(REFINEMENT_LABELS[activeLevels[0]])} ${refinements[activeLevels[0]]}`;
-                  } else if (activeLevels.length === 2) {
-                    countLabel = `${t(REFINEMENT_LABELS[activeLevels[0]])} ${refinements[activeLevels[0]]} | ${t(REFINEMENT_LABELS[activeLevels[1]])} ${refinements[activeLevels[1]]}`;
-                  } else {
-                    countLabel = REFINEMENTS.map((q) => `${t(REFINEMENT_LABELS[q])} ${refinements[q] || 0}`).join(' | ');
-                  }
-
-                  const { sortedRewards, evPlat, evDucats, evRefinement, relicPlat } = item;
-
-                  return (
-                    <Card
-                      key={item.unique_name + idx}
-                      glow
-                      className="flex group p-1 transition-all duration-300 relative overflow-hidden">
-                      
-                          {/* Left: Metadata Stack*/}
-                          <div className="w-24 flex-shrink-0 flex flex-col items-center text-center mr-4 py-1">
-                            <h4 className="font-black text-[11px] uppercase tracking-tight text-kronos-accent mb-1 truncate w-full px-1">
-                              {item.name.replace(' Relic', '')}
-                            </h4>
-
-                            <div className="flex-1 flex items-center justify-center p-1 min-h-0 min-w-0">
-                              {item.image &&
-                          <img src={item.image} alt="" className="max-w-full max-h-[80px] object-contain grayscale-[0.2] transition-all duration-500 group-hover:grayscale-0 group-hover:scale-110" loading="lazy" />
-                          }
-                            </div>
-
-                            <p className="font-black text-[9px] uppercase text-kronos-dim mt-1 whitespace-nowrap">
-                              {countLabel}
-                            </p>
-                            {item.vaulted &&
-                        <p className="font-black text-[9px] uppercase text-amber-500/80 mt-0.5 whitespace-nowrap tracking-wider">
-                                {t('relics.vaulted_badge')}
-                              </p>
-                        }
-                            {relicPlat > 0 &&
-                        <p className="font-black text-[9px] text-kronos-accent mt-0.5 whitespace-nowrap">
-                                {t('relics.platinum', { plat: relicPlat })}
-                              </p>
-                        }
-                          </div>
-
-                          {/* Divider (Minimal) */}
-                          <div className="w-px bg-white/5 ml-0 mr-2 self-stretch" />
-
-                          {/* Right: Rewards + EV Footer */}
-                          <div className="flex-1 flex flex-col min-w-0 pr-1 pl-1">
-                            <div className="flex-1 flex flex-col justify-center gap-0.5">
-                              {sortedRewards.map((reward, ridx) => {
-                            const rewardLower = reward.name.toLowerCase();
-                            const cleanReward = rewardLower.replace(/[&]/g, '');
-                            const searchWords = searchQuery.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
-                            const isMatch = searchWords.length > 0 && searchWords.every((word) => rewardLower.includes(word) || cleanReward.includes(word));
-                            const rarityColor = reward.rarity === 'COMMON' ? 'text-gray-400/80' : reward.rarity === 'UNCOMMON' ? 'text-white/90' : 'text-orange-400';
-                            const plat = reward.plat;
-                            return (
-                              <div key={ridx} className="flex items-center justify-between gap-2 min-w-0">
-                                    <p className={`text-[10px] font-bold leading-tight truncate uppercase ${rarityColor} group-hover:brightness-110 transition-all flex-1`}>
-                                      {isMatch && <span className="text-kronos-accent mr-0.5">[</span>}
-                                      {reward.name}
-                                      {isMatch && <span className="text-kronos-accent ml-0.5">]</span>}
-                                    </p>
-                                    <div className="flex items-center gap-2 flex-shrink-0">
-                                      {reward.ducats > 0 &&
-                                  <span className="flex items-center gap-0.5 text-[9px] font-bold text-blue-400 transition-colors tabular-nums">
-                                          {iconSrc('Ducats') && <img src={iconSrc('Ducats')} className="w-3 h-3 object-contain" alt="" />}
-                                          {reward.ducats}
-                                        </span>
-                                  }
-                                      {plat > 0 &&
-                                  <span className="flex items-center gap-0.5 text-[9px] font-black text-kronos-accent transition-colors tabular-nums">
-                                          {iconSrc('Platinum') && <img src={iconSrc('Platinum')} className="w-3 h-3 object-contain" alt="" />}
-                                          {t('relics.platinum', { plat: plat })}
-                                        </span>
-                                  }
-                                    </div>
-                                  </div>);
-
-                          })}
-                            </div>
-
-                            {/* Expected Value Footer */}
-                            <div className="mt-2 pt-2 border-t border-white/5 flex flex-col gap-1.5">
-                              <div className="flex items-center justify-between">
-                                {era !== 'Requiem' && era !== 'Omnia' &&
-                            <div className="flex items-center gap-1.5" title={t("relics.ev_title", { label: t("relics.exp_ducats"), refinement: evRefinement, size: squadSize })}>
-                                    {iconSrc('Ducats') && <img src={iconSrc('Ducats')} className="w-3.5 h-3.5 object-contain" alt="" />}
-                                    <span className="text-[12px] font-black text-kronos-dim uppercase tracking-tighter">{t('relics.exp_ducats')}</span>
-                                    <span className="text-[12px] font-black text-blue-400">{Math.round(item.evDucats)}</span>
-                                  </div>
-                            }
-                                <div className="flex items-center gap-1.5" title={t("relics.ev_title", { label: t("relics.exp_plat"), refinement: evRefinement, size: squadSize })}>
-                                  {iconSrc('Platinum') && <img src={iconSrc('Platinum')} className="w-3.5 h-3.5 object-contain" alt="" />}
-                                  <span className="text-[12px] font-black text-kronos-dim uppercase tracking-tighter">{t('relics.exp_plat')}</span>
-                                  <span className="text-[12px] font-black text-kronos-accent">{t('relics.platinum', { plat: Math.round(item.evPlat) })}</span>
-                                </div>
-                              </div>
-
-                              {(sortMode === 'ducat_gain' || sortMode === 'plat_gain') &&
-                          <div className="flex items-center justify-between border-t border-white/5 pt-1.5 mt-0.5">
-                                  <div className="flex items-center gap-1.5" title={t('relics.ducats_gain')}>
-                                    {iconSrc('Ducats') && <img src={iconSrc('Ducats')} className="w-3.5 h-3.5 object-contain" alt="" />}
-                                    <span className="text-[12px] font-black text-kronos-accent/70 uppercase tracking-tighter">{t('relics.gain_ducats')}</span>
-                                    <span className="text-[12px] font-black text-blue-400">+{Math.round(item.ducatGain)}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5" title={t('relics.plat_gain')}>
-                                    {iconSrc('Platinum') && <img src={iconSrc('Platinum')} className="w-3.5 h-3.5 object-contain" alt="" />}
-                                    <span className="text-[12px] font-black text-kronos-accent/70 uppercase tracking-tighter">{t('relics.gain_plat')}</span>
-                                    <span className="text-[12px] font-black text-kronos-accent">+{t('relics.platinum', { plat: Math.round(item.platGain) })}</span>
-                                  </div>
-                                </div>
-                          }
-                            </div>
-
-                          </div>
-                        </Card>);
-
-                })}
-                  </div>
-                </div>
-            )}
-            </div>
-          </>
-        }
-      </div>
-    </PageLayout>);
-
+          <MonitorState className="py-20" /> :
+          relics.length === 0 ?
+            <div className="rounded-xl bg-kronos-surface ring-1 ring-inset ring-kronos-border py-12 text-center text-sm text-kronos-dim">
+              {(inventoryData.relics ?? []).length === 0 && view === 'owned' ? t('relics.no_relics_inventory') : t('relics.no_relics_search')}
+            </div> :
+            <FitGrid base={420} k={cardSize.k} gap={12}>
+              {relics.map(renderCard)}
+            </FitGrid>
+      }
+    </PageLayout>
+  );
 }
