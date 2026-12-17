@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Palette, Bell, RefreshCw, X, FolderOpen, Keyboard, MousePointer, AlignStartVertical, AlignEndVertical, AlignVerticalJustifyStart, VolumeX, Play, PanelLeft, PanelRight } from 'lucide-react';
+import { Palette, Bell, RefreshCw, X, FolderOpen, Keyboard, MousePointer, AlignStartVertical, AlignEndVertical, AlignVerticalJustifyStart, VolumeX, Play, PanelLeft, PanelRight, Layers } from 'lucide-react';
 
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
@@ -11,7 +11,8 @@ import { getSetting, setSetting, onSettingsChanged } from '../lib/settings';
 import { useTheme } from '../contexts/ThemeContext';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { formatLastUpdate } from '../lib/warframeUtils';
-import { PageLayout, Card, Button, Toggle } from '../components/UI';
+import { PageLayout, Card, Button, Toggle, Tabs } from '../components/UI';
+import { useTr } from '../components/shell/shellUtils';
 import NotificationManager from '../components/NotificationManager';
 import LanguagePicker from '../components/LanguagePicker';
 
@@ -80,6 +81,8 @@ function HotkeyRecorder({ value, onChange, placeholder }) {
 }
 
 export default function SettingsScreen() {
+  const tr = useTr();
+  const [settingsTab, setSettingsTab] = useState('general');
   const { theme, setTheme, themes, cursorStyle, setCursorStyle, cursorTint, setCursorTint } = useTheme();
   const { isMonitoring, startMonitoring, stopMonitoring, manualRefresh, lastUpdate, statusText, autoStart, setAutoStart, monitorResult, nextRetryAt, refreshPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, retryCardImages } = useMonitoring();
   const [loading, setLoading] = useState(false);
@@ -507,173 +510,26 @@ export default function SettingsScreen() {
   };
 
   return <>
-    <PageLayout titleKey="screen.settings">
+    <PageLayout
+      titleKey="screen.settings"
+      headerPanel={
+        <Tabs
+          activeTab={settingsTab}
+          onChange={setSettingsTab}
+          tabs={[
+            { id: 'general', label: tr('settings.tab_general', 'General') },
+            { id: 'overlays', label: tr('settings.tab_overlays', 'Overlays') },
+            { id: 'notifications', label: tr('settings.tab_notifications', 'Notifications') },
+            { id: 'themes', label: tr('settings.tab_themes', 'Themes') }]} />
+      }>
       <div className="space-y-6">
-
-        {/* Theme Selector - Leaner version */}
-        <Card glow className="p-4">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Palette className="text-kronos-accent" size={20} />
-              <h2 className="text-lg font-semibold uppercase tracking-tight">{t('settings.theme')}</h2>
-            </div>
-            <p className="text-[10px] text-kronos-dim uppercase font-bold">{t('settings.current_theme')}
-              {themes.find((t) => t.id === theme)?.name}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            {themes.map((t) =>
-            <button
-              key={t.id}
-              onClick={() => setTheme(t.id)}
-              data-theme={t.id}
-              title={t.name}
-              className={`
-                  min-h-[56px] p-2 rounded-lg border transition-all duration-200 relative group flex items-center justify-center text-center
-                  ${theme === t.id ?
-              'border-white ring-2 ring-white/30 scale-[1.02]' :
-              'border-white/5 hover:border-white/20 hover:scale-[1.01]'}
-                `
-              }
-              style={{
-                backgroundColor: 'var(--color-bg)'
-              }}>
-              
-                <div className="absolute inset-0 rounded-lg opacity-10 group-hover:opacity-20 transition-opacity" style={{ backgroundColor: `var(--color-accent)` }} />
-                <span className="relative text-xs font-bold uppercase tracking-tight leading-tight" style={{ color: 'var(--color-accent)' }}>
-                  {t.name}
-                </span>
-              </button>
-            )}
-          </div>
-        </Card>
-
-        {/* Cursor Selector */}
-        <Card glow className="p-4">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <MousePointer className="text-kronos-accent" size={20} />
-              <h2 className="text-lg font-semibold uppercase tracking-tight">{t('settings.cursor')}</h2>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            {['system', 'default', 'retro'].map((cs) =>
-            <button
-              key={cs}
-              onClick={() => setCursorStyle(cs)}
-              className={`relative p-2 rounded-lg border transition-all duration-200 flex flex-col items-center gap-1.5 ${cursorStyle === cs ?
-              'border-white ring-2 ring-white/30' :
-              'border-white/5 hover:border-white/20'}`
-              }>
-              
-                <div className="w-10 h-10 flex items-center justify-center bg-black/20 rounded-lg relative overflow-hidden">
-                  {cs === 'system' ?
-                <MousePointer size={18} className="text-kronos-dim" /> :
-                uiPath ?
-                <>
-                      <img
-                    src={cursorTint && tintedCursors[cs === 'default' ? 'CursorDefault' : 'CursorRetro'] ?
-                    tintedCursors[cs === 'default' ? 'CursorDefault' : 'CursorRetro'] :
-                    cs === 'default' ? convertFileSrc(`${uiPath}/CursorDefault.png`) : convertFileSrc(`${uiPath}/CursorRetro.png`)
-                    }
-                    alt={cs}
-                    className="max-w-[70%] max-h-[70%] object-contain relative z-10" />
-                  
-                    </> :
-                null}
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-tight text-kronos-text">{t('settings.cursorStyle_' + cs)}</span>
-              </button>
-            )}
-            <div className="flex items-center gap-2 ml-4">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked={cursorTint} onChange={(e) => setCursorTint(e.target.checked)} className="sr-only peer" />
-                <div className="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-kronos-accent/30 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" />
-              </label>
-              <span className="text-xs font-black uppercase text-kronos-dim tracking-tight">{t('settings.tint_with_theme')}</span>
-            </div>
-          </div>
-        </Card>
-
-        {/* Notifications & Overlays */}
+      {settingsTab === 'general' && <>
         <Card glow className="p-5">
           <div className="flex items-center gap-2 mb-5">
-            <Bell className="text-kronos-accent" size={24} />
-            <h2 className="text-xl font-semibold uppercase tracking-tight">{t('settings.notifications')}</h2>
+            <RefreshCw className="text-kronos-accent" size={22} />
+            <h2 className="text-xl font-semibold tracking-tight">{tr('settings.inventory_sync', 'Inventory sync')}</h2>
           </div>
-
-          {/* Position & Sound - side by side on wide, stacked on narrow */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
-            <div>
-              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.toast_position')}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {['top-left', 'top-center', 'top-right'].map((pos) =>
-                <button
-                  key={pos}
-                  onClick={() => handleSetPosition(pos)}
-                  className={`py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${notifPosition === pos ?
-                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
-                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`
-                  }>
-                  
-                    {pos === 'top-left' && <AlignStartVertical size={14} />}
-                    {pos === 'top-center' && <AlignVerticalJustifyStart size={14} />}
-                    {pos === 'top-right' && <AlignEndVertical size={14} />}
-                    {pos === 'top-left' ? t('settings.top_left') : pos === 'top-center' ? t('settings.top_center') : t('settings.top_right')}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div>
-              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_sound')}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                { label: t('settings.none'), value: 'none', icon: VolumeX },
-                { label: t('settings.sound_1'), value: 'notification1.wav', icon: Play },
-                { label: t('settings.sound_2'), value: 'notification2.wav', icon: Play }].map((s) => (
-                <button
-                  key={s.value}
-                  onClick={() => handleSetSound(s.value)}
-                  className={`py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${notifSound === s.value ?
-                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
-                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`}
-                  >
-                  
-                    <s.icon size={14} />
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Test buttons */}
-          <div className="mb-5 pt-4 border-t border-white/5">
-            <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.test_buttons')}</p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                onClick={() => handleTestNotification(notifPosition)}
-                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_notification')}
-
-
-              </button>
-              <button
-                onClick={() => handleTestNotification(notifPosition, 5000)}
-                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_notification_delayed')}
-
-
-              </button>
-              <button
-                onClick={handleTestRelicReward}
-                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_relic_overlay')}
-
-
-              </button>
-            </div>
-          </div>
-
-          {/* Inventory Sync + Log Scanner */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 pt-4 border-t border-white/5">
+          <div className="mb-5">
             <div>
               <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-1">{t('sync.success')}</p>
               <p className="text-[10px] text-zinc-500 mb-3">{t('settings.sync_inventory')}</p>
@@ -721,48 +577,7 @@ export default function SettingsScreen() {
                 </div>
               </div>
             </div>
-            <div>
-              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-1">{t('settings.log_scanner')}</p>
-              <p className="text-[10px] text-zinc-500 mb-3">{t('settings.log_scanner_desc')}</p>
-              <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors duration-700 ${scannerStatus === 'active' ? 'bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.9)]' :
-                    scannerStatus === 'waiting' ? 'bg-yellow-400 shadow-[0_0_5px_rgba(250,204,21,0.7)] animate-pulse' :
-                    scannerStatus === 'stale_offset' ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]' :
-                    'bg-zinc-700'}`
-                    } />
-                    <span className={`text-[10px] font-black uppercase tracking-widest transition-colors duration-500 ${scannerStatus === 'active' ? 'text-green-400' :
-                    scannerStatus === 'waiting' ? 'text-yellow-400' :
-                    scannerStatus === 'stale_offset' ? 'text-red-400' :
-                    'text-zinc-600'}`
-                    }>
-                      {scannerStatus === 'active' ? t('settings.scanner.active') :
-                      scannerStatus === 'waiting' ? t('settings.scanner.waiting') :
-                      scannerStatus === 'stale_offset' ? t('settings.scanner.stale') :
-                      t('settings.scanner.offline')}
-                    </span>
-                  </div>
-                  <Toggle checked={fissureOverlayEnabled} onChange={handleSetFissureEnabled} />
-                </div>
-              </div>
-              <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/5">
-                <span className="text-[10px] font-black uppercase tracking-widest text-kronos-dim">{t('settings.relic_picker_vaulted')}</span>
-                <label className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={relicPickerIncludeVaulted}
-                    onChange={(e) => handleSetRelicPickerIncludeVaulted(e.target.checked)}
-                    className="sr-only"
-                  />
-                  <span className={`inline-block h-6 w-11 rounded-full transition-colors ${relicPickerIncludeVaulted ? 'bg-kronos-accent' : 'bg-white/10'}`}>
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${relicPickerIncludeVaulted ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                  </span>
-                </label>
-              </div>
-            </div>
           </div>
-
           {/* Warframe Cache Path */}
           <div className="mb-4 pt-4 border-t border-white/5">
             <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.game_assets')}</p>
@@ -795,101 +610,7 @@ export default function SettingsScreen() {
             </div>
           </div>
 
-          {/* UI Scale & Notification Monitor */}
-          <div className="mb-4 space-y-3">
-            <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-kronos-text uppercase">{t('settings.ui_scale')}</p>
-                  <p className="text-xs text-kronos-dim uppercase">{t('settings.ui_scale_hint')}</p>
-                </div>
-                <div className="relative w-28">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={fissureUiScale}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setFissureUiScale(val);
-                      const parsed = parseInt(val);
-                      if (!isNaN(parsed) && parsed >= 50 && parsed <= 100) {
-                        setSetting('fissure_ui_scale', parsed);
-                        invoke('set_fissure_ui_scale', { scale: parsed }).catch(console.error);
-                      }
-                    }}
-                    onBlur={() => {
-                      let parsed = parseInt(fissureUiScale);
-                      if (isNaN(parsed)) parsed = 100;
-                      const clamped = Math.max(50, Math.min(100, parsed));
-                      setFissureUiScale(clamped);
-                      setSetting('fissure_ui_scale', clamped);
-                      invoke('set_fissure_ui_scale', { scale: clamped }).catch(console.error);
-                    }}
-                    className="w-full rounded-lg pl-3 pr-8 py-2 text-right text-xs font-mono font-bold focus:outline-none focus:border-white/20 bg-black/20 border border-white/10 text-white" />
-                  
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black text-kronos-dim font-mono pointer-events-none">%</span>
-                </div>
-              </div>
-            </div>
-            <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
-              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_monitor')}</p>
-              <p className="text-[10px] text-kronos-dim leading-relaxed mb-3">{t('settings.notification_monitor_desc')}</p>
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="notif-monitor"
-                    checked={autoMonitor}
-                    onChange={() => handleAutoMonitorToggle(true)}
-                    className="w-4 h-4 accent-kronos-accent cursor-pointer shrink-0" />
-                  
-                  <span className="text-xs font-black uppercase text-kronos-text shrink-0">{t('settings.spawn_active_monitor')}</span>
-                  <span className="text-[10px] text-kronos-dim">{t('settings.spawn_active_monitor_hint')}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="notif-monitor"
-                    checked={!autoMonitor}
-                    onChange={() => handleAutoMonitorToggle(false)}
-                    className="w-4 h-4 accent-kronos-accent cursor-pointer shrink-0" />
-                  
-                  <span className="text-xs font-black uppercase text-kronos-text shrink-0 whitespace-nowrap">{t('settings.spawn_monitor')}</span>
-                  <select
-                    value={autoMonitor ? '' : fissureTargetMonitor}
-                    disabled={autoMonitor}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      handleSetTargetMonitor(parseInt(val));
-                    }}
-                    className={`w-48 kronos-select text-xs font-mono font-bold bg-black/20 border-white/10 text-white rounded-lg px-2 py-1.5 focus:outline-none ${autoMonitor ? 'opacity-40' : ''}`}>
-                    
-                    {availableMonitors.map((mon) =>
-                    <option key={mon.index} value={mon.index}>
-                        {mon.name} ({mon.width}x{mon.height}){mon.is_primary ? ` ${t('settings.primary_monitor')}` : ''}
-                      </option>
-                    )}
-                  </select>
-                  <button
-                    onClick={() => invoke('get_available_monitors').then(setAvailableMonitors).catch(console.error)}
-                    className={`p-1.5 rounded-lg bg-black/20 border border-white/10 text-kronos-dim hover:text-white transition-colors ${autoMonitor ? 'opacity-40' : ''}`}
-                    title={t('settings.refresh_monitors')}>
-                    
-                    <RefreshCw size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Notification Triggers */}
-          <div className="pt-4 border-t border-white/5">
-            <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_triggers')}</p>
-            <NotificationManager />
-          </div>
         </Card>
-
         {/* Game Locale */}
         <Card glow className="p-5">
           <div className="flex items-center gap-3 mb-6">
@@ -910,48 +631,6 @@ export default function SettingsScreen() {
               }} />
             
           </div>
-        </Card>
-
-        {/* In-Game Sidebar */}
-        <Card glow className="p-5">
-          <div className="flex items-center gap-3 mb-6">
-            <PanelLeft className="text-kronos-accent" size={28} />
-            <div>
-              <h2 className="text-xl font-black uppercase tracking-tight">{t('settings.sidebar')}</h2>
-              <p className="text-[10px] text-kronos-dim uppercase font-bold tracking-widest mt-0.5">{t('settings.sidebar_desc')}
-
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.sidebar_side')}</p>
-              <div className="flex gap-2">
-                {['left', 'right'].map((s) =>
-                <button
-                  key={s}
-                  onClick={() => handleSetSidebarSide(s)}
-                  className={`flex-1 py-2.5 px-4 rounded-xl border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${sidebarSide === s ?
-                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
-                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`
-                  }>
-                  
-                    {s === 'left' ? <PanelLeft size={16} /> : <PanelRight size={16} />}
-                    {s === 'left' ? t('settings.sidebar_left') : t('settings.sidebar_right')}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="pt-3 border-t border-white/5">
-              <Toggle
-                checked={sidebarHideOnFocusLoss}
-                onChange={handleSetSidebarHideOnFocusLoss}
-                label={t('settings.hide_sidebar')} />
-              
-            </div>
-          </div>
-
         </Card>
 
         {/* Global Hotkeys */}
@@ -1152,6 +831,357 @@ export default function SettingsScreen() {
             </div>
           </div>
         </Card>
+      </>}
+      {settingsTab === 'overlays' && <>
+        <Card glow className="p-5">
+          <div className="flex items-center gap-2 mb-5">
+            <Layers className="text-kronos-accent" size={22} />
+            <h2 className="text-xl font-semibold tracking-tight">{tr('settings.tab_overlays', 'Overlays')}</h2>
+          </div>
+          <div className="mb-5">
+            <div>
+              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-1">{t('settings.log_scanner')}</p>
+              <p className="text-[10px] text-zinc-500 mb-3">{t('settings.log_scanner_desc')}</p>
+              <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors duration-700 ${scannerStatus === 'active' ? 'bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.9)]' :
+                    scannerStatus === 'waiting' ? 'bg-yellow-400 shadow-[0_0_5px_rgba(250,204,21,0.7)] animate-pulse' :
+                    scannerStatus === 'stale_offset' ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]' :
+                    'bg-zinc-700'}`
+                    } />
+                    <span className={`text-[10px] font-black uppercase tracking-widest transition-colors duration-500 ${scannerStatus === 'active' ? 'text-green-400' :
+                    scannerStatus === 'waiting' ? 'text-yellow-400' :
+                    scannerStatus === 'stale_offset' ? 'text-red-400' :
+                    'text-zinc-600'}`
+                    }>
+                      {scannerStatus === 'active' ? t('settings.scanner.active') :
+                      scannerStatus === 'waiting' ? t('settings.scanner.waiting') :
+                      scannerStatus === 'stale_offset' ? t('settings.scanner.stale') :
+                      t('settings.scanner.offline')}
+                    </span>
+                  </div>
+                  <Toggle checked={fissureOverlayEnabled} onChange={handleSetFissureEnabled} />
+                </div>
+              </div>
+              <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-kronos-dim">{t('settings.relic_picker_vaulted')}</span>
+                <label className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={relicPickerIncludeVaulted}
+                    onChange={(e) => handleSetRelicPickerIncludeVaulted(e.target.checked)}
+                    className="sr-only"
+                  />
+                  <span className={`inline-block h-6 w-11 rounded-full transition-colors ${relicPickerIncludeVaulted ? 'bg-kronos-accent' : 'bg-white/10'}`}>
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${relicPickerIncludeVaulted ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+          {/* UI Scale & Notification Monitor */}
+          <div className="mb-4 space-y-3">
+            <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-kronos-text uppercase">{t('settings.ui_scale')}</p>
+                  <p className="text-xs text-kronos-dim uppercase">{t('settings.ui_scale_hint')}</p>
+                </div>
+                <div className="relative w-28">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={fissureUiScale}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setFissureUiScale(val);
+                      const parsed = parseInt(val);
+                      if (!isNaN(parsed) && parsed >= 50 && parsed <= 100) {
+                        setSetting('fissure_ui_scale', parsed);
+                        invoke('set_fissure_ui_scale', { scale: parsed }).catch(console.error);
+                      }
+                    }}
+                    onBlur={() => {
+                      let parsed = parseInt(fissureUiScale);
+                      if (isNaN(parsed)) parsed = 100;
+                      const clamped = Math.max(50, Math.min(100, parsed));
+                      setFissureUiScale(clamped);
+                      setSetting('fissure_ui_scale', clamped);
+                      invoke('set_fissure_ui_scale', { scale: clamped }).catch(console.error);
+                    }}
+                    className="w-full rounded-lg pl-3 pr-8 py-2 text-right text-xs font-mono font-bold focus:outline-none focus:border-white/20 bg-black/20 border border-white/10 text-white" />
+                  
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black text-kronos-dim font-mono pointer-events-none">%</span>
+                </div>
+              </div>
+            </div>
+            <div className="p-3 bg-kronos-panel/20 rounded-lg border border-white/5">
+              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_monitor')}</p>
+              <p className="text-[10px] text-kronos-dim leading-relaxed mb-3">{t('settings.notification_monitor_desc')}</p>
+              <div className="space-y-2">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="radio"
+                    name="notif-monitor"
+                    checked={autoMonitor}
+                    onChange={() => handleAutoMonitorToggle(true)}
+                    className="w-4 h-4 accent-kronos-accent cursor-pointer shrink-0" />
+                  
+                  <span className="text-xs font-black uppercase text-kronos-text shrink-0">{t('settings.spawn_active_monitor')}</span>
+                  <span className="text-[10px] text-kronos-dim">{t('settings.spawn_active_monitor_hint')}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="radio"
+                    name="notif-monitor"
+                    checked={!autoMonitor}
+                    onChange={() => handleAutoMonitorToggle(false)}
+                    className="w-4 h-4 accent-kronos-accent cursor-pointer shrink-0" />
+                  
+                  <span className="text-xs font-black uppercase text-kronos-text shrink-0 whitespace-nowrap">{t('settings.spawn_monitor')}</span>
+                  <select
+                    value={autoMonitor ? '' : fissureTargetMonitor}
+                    disabled={autoMonitor}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      handleSetTargetMonitor(parseInt(val));
+                    }}
+                    className={`w-48 kronos-select text-xs font-mono font-bold bg-black/20 border-white/10 text-white rounded-lg px-2 py-1.5 focus:outline-none ${autoMonitor ? 'opacity-40' : ''}`}>
+                    
+                    {availableMonitors.map((mon) =>
+                    <option key={mon.index} value={mon.index}>
+                        {mon.name} ({mon.width}x{mon.height}){mon.is_primary ? ` ${t('settings.primary_monitor')}` : ''}
+                      </option>
+                    )}
+                  </select>
+                  <button
+                    onClick={() => invoke('get_available_monitors').then(setAvailableMonitors).catch(console.error)}
+                    className={`p-1.5 rounded-lg bg-black/20 border border-white/10 text-kronos-dim hover:text-white transition-colors ${autoMonitor ? 'opacity-40' : ''}`}
+                    title={t('settings.refresh_monitors')}>
+                    
+                    <RefreshCw size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </Card>
+        {/* In-Game Sidebar */}
+        <Card glow className="p-5">
+          <div className="flex items-center gap-3 mb-6">
+            <PanelLeft className="text-kronos-accent" size={28} />
+            <div>
+              <h2 className="text-xl font-black uppercase tracking-tight">{t('settings.sidebar')}</h2>
+              <p className="text-[10px] text-kronos-dim uppercase font-bold tracking-widest mt-0.5">{t('settings.sidebar_desc')}
+
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.sidebar_side')}</p>
+              <div className="flex gap-2">
+                {['left', 'right'].map((s) =>
+                <button
+                  key={s}
+                  onClick={() => handleSetSidebarSide(s)}
+                  className={`flex-1 py-2.5 px-4 rounded-xl border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${sidebarSide === s ?
+                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
+                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`
+                  }>
+                  
+                    {s === 'left' ? <PanelLeft size={16} /> : <PanelRight size={16} />}
+                    {s === 'left' ? t('settings.sidebar_left') : t('settings.sidebar_right')}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="pt-3 border-t border-white/5">
+              <Toggle
+                checked={sidebarHideOnFocusLoss}
+                onChange={handleSetSidebarHideOnFocusLoss}
+                label={t('settings.hide_sidebar')} />
+              
+            </div>
+          </div>
+
+        </Card>
+
+      </>}
+      {settingsTab === 'notifications' && <>
+        <Card glow className="p-5">
+          <div className="flex items-center gap-2 mb-5">
+            <Bell className="text-kronos-accent" size={22} />
+            <h2 className="text-xl font-semibold tracking-tight">{tr('settings.tab_notifications', 'Notifications')}</h2>
+          </div>
+          {/* Position & Sound - side by side on wide, stacked on narrow */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+            <div>
+              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.toast_position')}</p>
+              <div className="grid grid-cols-3 gap-2">
+                {['top-left', 'top-center', 'top-right'].map((pos) =>
+                <button
+                  key={pos}
+                  onClick={() => handleSetPosition(pos)}
+                  className={`py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${notifPosition === pos ?
+                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
+                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`
+                  }>
+                  
+                    {pos === 'top-left' && <AlignStartVertical size={14} />}
+                    {pos === 'top-center' && <AlignVerticalJustifyStart size={14} />}
+                    {pos === 'top-right' && <AlignEndVertical size={14} />}
+                    {pos === 'top-left' ? t('settings.top_left') : pos === 'top-center' ? t('settings.top_center') : t('settings.top_right')}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_sound')}</p>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                { label: t('settings.none'), value: 'none', icon: VolumeX },
+                { label: t('settings.sound_1'), value: 'notification1.wav', icon: Play },
+                { label: t('settings.sound_2'), value: 'notification2.wav', icon: Play }].map((s) => (
+                <button
+                  key={s.value}
+                  onClick={() => handleSetSound(s.value)}
+                  className={`py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${notifSound === s.value ?
+                  'bg-kronos-accent/20 border-kronos-accent text-kronos-accent' :
+                  'bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20'}`}
+                  >
+                  
+                    <s.icon size={14} />
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Test buttons */}
+          <div className="mb-5 pt-4 border-t border-white/5">
+            <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.test_buttons')}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                onClick={() => handleTestNotification(notifPosition)}
+                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_notification')}
+
+
+              </button>
+              <button
+                onClick={() => handleTestNotification(notifPosition, 5000)}
+                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_notification_delayed')}
+
+
+              </button>
+              <button
+                onClick={handleTestRelicReward}
+                className="py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all bg-kronos-panel/20 border-white/5 text-kronos-dim hover:border-white/20">{t('settings.test_relic_overlay')}
+
+
+              </button>
+            </div>
+          </div>
+
+          {/* Notification Triggers */}
+          <div className="pt-4 border-t border-white/5">
+            <p className="text-sm font-black uppercase tracking-widest text-kronos-dim mb-3">{t('settings.notification_triggers')}</p>
+            <NotificationManager />
+          </div>
+        </Card>
+      </>}
+      {settingsTab === 'themes' && <>
+        {/* Theme Selector - Leaner version */}
+        <Card glow className="p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Palette className="text-kronos-accent" size={20} />
+              <h2 className="text-lg font-semibold uppercase tracking-tight">{t('settings.theme')}</h2>
+            </div>
+            <p className="text-[10px] text-kronos-dim uppercase font-bold">{t('settings.current_theme')}
+              {themes.find((t) => t.id === theme)?.name}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {themes.map((t) =>
+            <button
+              key={t.id}
+              onClick={() => setTheme(t.id)}
+              data-theme={t.id}
+              title={t.name}
+              className={`
+                  min-h-[56px] p-2 rounded-lg border transition-all duration-200 relative group flex items-center justify-center text-center
+                  ${theme === t.id ?
+              'border-white ring-2 ring-white/30 scale-[1.02]' :
+              'border-white/5 hover:border-white/20 hover:scale-[1.01]'}
+                `
+              }
+              style={{
+                backgroundColor: 'var(--color-bg)'
+              }}>
+              
+                <div className="absolute inset-0 rounded-lg opacity-10 group-hover:opacity-20 transition-opacity" style={{ backgroundColor: `var(--color-accent)` }} />
+                <span className="relative text-xs font-bold uppercase tracking-tight leading-tight" style={{ color: 'var(--color-accent)' }}>
+                  {t.name}
+                </span>
+              </button>
+            )}
+          </div>
+        </Card>
+
+        {/* Cursor Selector */}
+        <Card glow className="p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <MousePointer className="text-kronos-accent" size={20} />
+              <h2 className="text-lg font-semibold uppercase tracking-tight">{t('settings.cursor')}</h2>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            {['system', 'default', 'retro'].map((cs) =>
+            <button
+              key={cs}
+              onClick={() => setCursorStyle(cs)}
+              className={`relative p-2 rounded-lg border transition-all duration-200 flex flex-col items-center gap-1.5 ${cursorStyle === cs ?
+              'border-white ring-2 ring-white/30' :
+              'border-white/5 hover:border-white/20'}`
+              }>
+              
+                <div className="w-10 h-10 flex items-center justify-center bg-black/20 rounded-lg relative overflow-hidden">
+                  {cs === 'system' ?
+                <MousePointer size={18} className="text-kronos-dim" /> :
+                uiPath ?
+                <>
+                      <img
+                    src={cursorTint && tintedCursors[cs === 'default' ? 'CursorDefault' : 'CursorRetro'] ?
+                    tintedCursors[cs === 'default' ? 'CursorDefault' : 'CursorRetro'] :
+                    cs === 'default' ? convertFileSrc(`${uiPath}/CursorDefault.png`) : convertFileSrc(`${uiPath}/CursorRetro.png`)
+                    }
+                    alt={cs}
+                    className="max-w-[70%] max-h-[70%] object-contain relative z-10" />
+                  
+                    </> :
+                null}
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-tight text-kronos-text">{t('settings.cursorStyle_' + cs)}</span>
+              </button>
+            )}
+            <div className="flex items-center gap-2 ml-4">
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" checked={cursorTint} onChange={(e) => setCursorTint(e.target.checked)} className="sr-only peer" />
+                <div className="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-kronos-accent/30 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" />
+              </label>
+              <span className="text-xs font-black uppercase text-kronos-dim tracking-tight">{t('settings.tint_with_theme')}</span>
+            </div>
+          </div>
+        </Card>
+
+      </>}
       </div>
 
     </PageLayout>

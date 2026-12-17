@@ -13,7 +13,8 @@ import LanguagePicker from './components/LanguagePicker';
 import NavRail from './components/shell/NavRail';
 import TopBar from './components/shell/TopBar';
 import WorldPanel from './components/shell/WorldPanel';
-import { NAV_ICON_FILES } from './components/shell/navConfig';
+import { NAV_ICON_FILES, DEFAULT_SCREEN } from './components/shell/navConfig';
+import ComingSoon from './screens/ComingSoon';
 
 const ICON_NAMES = NAV_ICON_FILES;
 
@@ -48,6 +49,7 @@ function useUIIcons(iconNames) {
 // Screens (lazy-loaded, main window only)
 const Dashboard = lazy(() => import('./screens/Dashboard'));
 const Inventory = lazy(() => import('./screens/Inventory'));
+const Foundry = lazy(() => import('./screens/Foundry'));
 const History = lazy(() => import('./screens/History'));
 const Mastery = lazy(() => import('./screens/Mastery'));
 const Notes = lazy(() => import('./screens/Notes'));
@@ -222,7 +224,7 @@ function SetupScreen() {
 // ─── Main app window ──────────────────────────────────────────────────────────
 
 function AppContent() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(DEFAULT_SCREEN);
   const [sidebarActive, setSidebarActive] = useState(false);
   const [sidebarSide, setSidebarSide] = useState('left');
   const { lastUpdate, monitorResult, inventoryData } = useMonitoring();
@@ -309,6 +311,17 @@ function AppContent() {
     dashboard: <Dashboard />,
     history: <History />,
     inventory: <Inventory />,
+    foundry: <Foundry />,
+    resources: <Inventory key="resources" initialTab="resources" />,
+    crafting_helper: <ComingSoon titleKey="nav.crafting_helper" title="Crafting helper" points={['Everything you can build right now from what you own', 'What each blueprint is still missing', 'Where to farm the missing resources']} />,
+    archon_shards: <ComingSoon titleKey="nav.archon_shards" title="Archon shards" points={['Every Archon shard you own, by colour', 'Tauforged shards counted separately', 'Which Warframes have shards installed']} />,
+    rivens_unveiled: <Rivens key="unveiled" initialState="unveiled" />,
+    rivens_veiled: <Rivens key="veiled" initialState="veiled" />,
+    trading_analytics: <ComingSoon titleKey="nav.trading_analytics" title="Trading analytics" points={['Platinum received, spent and net', 'Sales, purchases and trading partners', 'Market prices and daily trading volume']} />,
+    arbitrations: <ComingSoon titleKey="nav.arbitrations" title="Arbitrations" points={['Current and next Arbitration with tier', 'A 7-day schedule you can search and filter', 'Stars for favourite nodes and missions']} />,
+    arbitrations_alerts: <ComingSoon titleKey="nav.arb_alerts" title="Arbitration alerts" points={['Get notified before an Arbitration you care about starts', 'Pick by mission type, node or tier']} />,
+    arbitrations_favorites: <ComingSoon titleKey="nav.arb_favorites" title="Favourite Arbitrations" points={['Your starred nodes and missions', 'When each one comes up next']} />,
+    stats: <ComingSoon titleKey="nav.stats" title="Your stats" points={['Days recorded, relics opened and total trades', 'Balance history for platinum, ducats, endo, credits, aya and vitus essence', 'Trade history with sales and purchases']} />,
     rivens: <Rivens />,
     relics: <Relics />,
     mods: <Mods />,
@@ -347,6 +360,7 @@ function AppContent() {
           uiIcon={uiIcon}
           iconsPath={iconsPath}
           account={inventoryData?.account}
+          inventoryData={inventoryData}
           lastUpdate={lastUpdate}
           monitorResult={monitorResult}
           side={sidebarActive ? sidebarSide : 'left'}

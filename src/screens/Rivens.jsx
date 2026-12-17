@@ -79,13 +79,13 @@ function rivenKey(r) {
   return r.name + '|' + stats;
 }
 
-export default function Rivens() {
+export default function Rivens({ initialState = 'all' } = {}) {
   const { t } = useUi()
   console.log('Rivens render', performance.now());
   const { inventoryData, isInventoryLoading } = useMonitoring();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeType, setActiveType] = useState('all');
-  const [activeState, setActiveState] = useState('all');
+  const [activeState, setActiveState] = useState(initialState);
   const [sortCriteria, setSortCriteria] = useState(null);
   const [sortDirection, setSortDirection] = useState('desc');
   const [iconsPath, setIconsPath] = useState('');
