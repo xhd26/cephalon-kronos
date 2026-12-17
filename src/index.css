@@ -14,6 +14,118 @@
   --glow-color: rgba(85, 144, 171, 0.5);
 }
 
+/* ── Layered surface tokens ────────────────────────────────────────────────
+ * Dark UIs read best as a few layers that get slightly lighter as they rise:
+ *   shell (window background) < panel / bg (side panels, page) < surface (cards)
+ *   < surface-hover. Borders are a faint tint of the text colour.
+ * Themes may set these directly; for those that don't, they are derived from
+ * --color-bg / --color-panel / --color-text here. Declared on [data-theme] too
+ * so theme preview swatches recompute them for their own theme.
+ */
+:root,
+[data-theme] {
+  --color-shell: color-mix(in srgb, var(--color-bg) 70%, #000);
+  --color-surface: color-mix(in srgb, var(--color-panel) 92%, #fff);
+  --color-surface-hover: color-mix(in srgb, var(--color-panel) 86%, #fff);
+  --color-border: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+/* ── Curated themes ────────────────────────────────────────────────────────
+ * Built on widely used open palettes (all MIT licensed): Tokyo Night,
+ * Catppuccin (Mocha), Rosé Pine, Nord and Dracula, plus "Midnight", a neutral
+ * near-black with one indigo accent. Each sets its own text colours and full
+ * surface scale so panels, cards and accents stay in one family.
+ */
+[data-theme='midnight'] {
+  --color-shell: #08090a;
+  --color-bg: #0f1012;
+  --color-panel: #121316;
+  --color-surface: #18191d;
+  --color-surface-hover: #1f2025;
+  --color-border: #26272d;
+  --color-text: #eceef1;
+  --color-text-dim: #8a8f98;
+  --color-accent: #7c85f5;
+  --color-accent-rgb: 124, 133, 245;
+  --color-accent-secondary: #5e6ad2;
+  --glow-color: rgba(124, 133, 245, 0.35);
+}
+
+[data-theme='tokyonight'] {
+  --color-shell: #16161e;
+  --color-bg: #1a1b26;
+  --color-panel: #1f2335;
+  --color-surface: #24283b;
+  --color-surface-hover: #292e42;
+  --color-border: #2f344d;
+  --color-text: #c0caf5;
+  --color-text-dim: #7c83a8;
+  --color-accent: #7aa2f7;
+  --color-accent-rgb: 122, 162, 247;
+  --color-accent-secondary: #bb9af7;
+  --glow-color: rgba(122, 162, 247, 0.35);
+}
+
+[data-theme='catppuccin'] {
+  --color-shell: #11111b;
+  --color-bg: #1e1e2e;
+  --color-panel: #181825;
+  --color-surface: #262637;
+  --color-surface-hover: #313244;
+  --color-border: #34354a;
+  --color-text: #cdd6f4;
+  --color-text-dim: #9399b2;
+  --color-accent: #cba6f7;
+  --color-accent-rgb: 203, 166, 247;
+  --color-accent-secondary: #89b4fa;
+  --glow-color: rgba(203, 166, 247, 0.35);
+}
+
+[data-theme='rosepine'] {
+  --color-shell: #12101b;
+  --color-bg: #191724;
+  --color-panel: #1f1d2e;
+  --color-surface: #26233a;
+  --color-surface-hover: #2e2a45;
+  --color-border: #322e48;
+  --color-text: #e0def4;
+  --color-text-dim: #908caa;
+  --color-accent: #c4a7e7;
+  --color-accent-rgb: 196, 167, 231;
+  --color-accent-secondary: #ebbcba;
+  --glow-color: rgba(196, 167, 231, 0.35);
+}
+
+[data-theme='nord'] {
+  --color-shell: #242933;
+  --color-bg: #2e3440;
+  --color-panel: #2b303b;
+  --color-surface: #3b4252;
+  --color-surface-hover: #434c5e;
+  --color-border: #434c5e;
+  --color-text: #eceff4;
+  --color-text-dim: #a3adc2;
+  --color-accent: #88c0d0;
+  --color-accent-rgb: 136, 192, 208;
+  --color-accent-secondary: #81a1c1;
+  --glow-color: rgba(136, 192, 208, 0.35);
+}
+
+[data-theme='dracula'] {
+  --color-shell: #191a21;
+  --color-bg: #282a36;
+  --color-panel: #21222c;
+  --color-surface: #303241;
+  --color-surface-hover: #3a3c4e;
+  --color-border: #3b3d4f;
+  --color-text: #f8f8f2;
+  --color-text-dim: #a2a9c7;
+  --color-accent: #bd93f9;
+  --color-accent-rgb: 189, 147, 249;
+  --color-accent-secondary: #ff79c6;
+  --glow-color: rgba(189, 147, 249, 0.35);
+}
+
 [data-theme='vitruvian'] {
   --color-bg: #04060b;
   --color-panel: #0c101a;
@@ -164,7 +276,7 @@
   .glass-panel {
     background-color: var(--color-panel);
     border: 1px solid;
-    border-color: rgba(0, 0, 0, 0.3);
+    border-color: var(--color-border);
   }
 
   /* Glowing Border Effect */

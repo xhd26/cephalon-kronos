@@ -20,7 +20,7 @@ const SCANNER_DOT = {
 
 function Status({ dotClass, label, title }) {
   return (
-    <div title={title} className="flex items-center gap-2 h-8 px-3 rounded-lg bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
+    <div title={title} className="flex items-center gap-2 h-8 px-3 rounded-lg bg-kronos-surface ring-1 ring-inset ring-kronos-border">
       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dotClass || 'bg-gray-600'}`} />
       <span className="text-[13px] text-kronos-text/85 whitespace-nowrap">{label}</span>
     </div>
@@ -70,7 +70,7 @@ export default function TopBar({
           onClick={onToggleWorldPanel}
           title={worldPanelOpen ? tr('shell.hide_world_panel', 'Hide timers') : tr('shell.show_world_panel', 'Show timers')}
           className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors
-            ${worldPanelOpen ? 'text-kronos-text bg-white/[0.06]' : 'text-kronos-dim hover:text-kronos-text hover:bg-white/[0.06]'}`}>
+            ${worldPanelOpen ? 'text-kronos-text bg-kronos-surface-hover' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
           {worldPanelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
         </button>
       </div>

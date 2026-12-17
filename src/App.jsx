@@ -328,7 +328,7 @@ function AppContent() {
   return (
     <div
       className="flex flex-col h-screen overflow-hidden"
-      style={{ background: sidebarActive ? 'var(--color-bg)' : 'color-mix(in srgb, var(--color-bg) 55%, #000)' }}>
+      style={{ background: sidebarActive ? 'var(--color-bg)' : 'var(--color-shell)' }}>
       {!sidebarActive &&
       <TopBar
         uiIcon={uiIcon}
@@ -356,7 +356,7 @@ function AppContent() {
           updateAvailable={updateState.status === 'available'} />
 
         {/* Current screen */}
-        <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${sidebarActive ? '' : 'rounded-xl border border-white/[0.06]'}`}>
+        <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${sidebarActive ? '' : 'rounded-xl border border-kronos-border'}`}>
           <Suspense fallback={
           <div className="h-full flex items-center justify-center">
               <div className="w-8 h-8 border-2 border-kronos-accent/20 border-t-kronos-accent rounded-full animate-spin" />

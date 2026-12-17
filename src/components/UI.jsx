@@ -183,11 +183,11 @@ export function PageLayout({ title, titleKey, subtitle, children, extra, headerP
     <div className="h-full flex flex-col">
       {/* Fixed Title Section */}
       <div className="relative flex-shrink-0 bg-inherit">
-        <div className="px-8 pt-8 pb-4">
+        <div className="px-7 pt-6 pb-3">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold uppercase tracking-tight">{titleKey ? t(titleKey) : title}</h1>
-              {subtitle && <p className="text-kronos-dim mt-1 text-sm font-medium uppercase tracking-wide">{subtitle}</p>}
+              <h1 className="text-[28px] font-semibold tracking-tight">{titleKey ? t(titleKey) : title}</h1>
+              {subtitle && <p className="text-kronos-dim mt-0.5 text-sm">{subtitle}</p>}
             </div>
             {extra && <div className="flex items-center gap-4">{extra}</div>}
           </div>
@@ -195,9 +195,9 @@ export function PageLayout({ title, titleKey, subtitle, children, extra, headerP
       </div>
       
       {/* Scrollable Content Area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-8 pb-8 pt-0 min-h-0 flex flex-col custom-scrollbar">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-7 pb-7 pt-0 min-h-0 flex flex-col custom-scrollbar">
         {headerPanel &&
-        <div className="sticky top-0 z-30 py-4 bg-kronos-bg -mx-8 px-8 border-b border-white/5 mb-6 flex-shrink-0">
+        <div className="sticky top-0 z-30 py-3 bg-kronos-bg -mx-7 px-7 border-b border-kronos-border mb-5 flex-shrink-0">
               {headerPanel}
             </div>
           }
@@ -295,18 +295,18 @@ export function Input({ className = '', ...props }) {
 export function Tabs({ tabs, activeTab, onChange, className = '', fullWidth = false }) {
   return (
     <div
-      className={`flex flex-wrap gap-1 p-1 bg-black/20 rounded-xl border border-white/5 ${className}`}>
+      className={`flex flex-wrap gap-1 p-1 bg-black/20 rounded-xl ring-1 ring-inset ring-kronos-border ${className}`}>
       
           {tabs.map((tab) =>
       <button
         key={tab.id}
         onClick={() => onChange(tab.id)}
         className={`
-                px-4 py-1.5 rounded-lg text-[11px] uppercase tracking-wider transition-all duration-300 whitespace-nowrap font-sans flex items-center justify-center gap-1.5
+                px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors duration-150 whitespace-nowrap font-sans flex items-center justify-center gap-2
                 ${fullWidth ? 'flex-1' : ''}
                 ${(Array.isArray(activeTab) ? activeTab.includes(tab.id) : activeTab === tab.id) ?
-        'bg-kronos-accent text-kronos-bg font-black shadow-[0_0_15px_rgba(var(--kronos-accent-rgb),0.4)] scale-[1.02]' :
-        'text-kronos-dim hover:text-white hover:bg-white/5'}
+        'bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40' :
+        'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}
               `
         }>
         

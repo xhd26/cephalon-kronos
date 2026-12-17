@@ -60,7 +60,7 @@ function titleCase(s) {
   return s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 }
 
-const CARD = 'rounded-lg bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]';
+const CARD = 'rounded-lg bg-kronos-surface ring-1 ring-inset ring-kronos-border';
 
 function Thumb({ src, round = false }) {
   if (!src) {
@@ -118,7 +118,7 @@ function TabPill({ active, onClick, icon, children }) {
       className={`flex-1 h-9 flex items-center justify-center gap-2 rounded-lg text-[13px] font-medium transition-colors
         ${active ?
           'bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40' :
-          'text-kronos-dim hover:text-kronos-text hover:bg-white/[0.05]'}`}>
+          'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
       {icon}
       {children}
     </button>
@@ -186,7 +186,7 @@ export default function WorldPanel({ iconsPath }) {
   const baro = ws?.voidTrader;
 
   return (
-    <aside className="w-[22rem] flex-shrink-0 h-full flex flex-col glass-panel rounded-xl border-white/[0.06] overflow-hidden">
+    <aside className="w-[22rem] flex-shrink-0 h-full flex flex-col glass-panel rounded-xl border-kronos-border overflow-hidden">
       <div className="flex gap-1 p-2 flex-shrink-0">
         <TabPill active={tab === 'timers'} onClick={() => setTab('timers')} icon={<Globe2 size={16} />}>
           {tr('shell.tab_timers', 'Timers & events')}
@@ -258,7 +258,7 @@ export default function WorldPanel({ iconsPath }) {
                   key={id}
                   onClick={() => setFissureKind(id)}
                   className={`flex-1 h-8 rounded-md text-xs font-medium transition-colors
-                    ${fissureKind === id ? 'bg-white/[0.08] text-kronos-text' : 'text-kronos-dim hover:text-kronos-text'}`}>
+                    ${fissureKind === id ? 'bg-kronos-surface-hover text-kronos-text' : 'text-kronos-dim hover:text-kronos-text'}`}>
                   {label}
                 </button>
               )}

@@ -73,7 +73,7 @@ export default function NavRail({
         className={`relative mx-2 h-10 flex items-center flex-shrink-0 rounded-lg transition-colors w-[calc(100%-1rem)]
           ${active ?
             'bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40 shadow-[0_0_18px_rgba(var(--color-accent-rgb),0.15)]' :
-            'text-kronos-dim hover:bg-white/[0.06] hover:text-kronos-text'}`}>
+            'text-kronos-dim hover:bg-kronos-surface-hover hover:text-kronos-text'}`}>
         <span className="relative w-12 flex-shrink-0 flex items-center justify-center">
           <NavIcon item={item} active={active} uiIcon={uiIcon} />
           {item.id === 'settings' && updateAvailable &&
@@ -88,12 +88,12 @@ export default function NavRail({
     <nav className={`group/nav relative z-40 flex-shrink-0 h-full ${open ? 'w-60' : 'w-16'}`}>
       <div className={`absolute inset-y-0 ${side === 'right' ? 'right-0' : 'left-0'} ${panelW}
         flex flex-col overflow-hidden glass-panel transition-[width] duration-200 ease-out
-        ${compact ? `border-0 ${side === 'right' ? 'border-l' : 'border-r'} border-white/5` : 'rounded-xl border-white/[0.06]'}
+        ${compact ? `border-0 ${side === 'right' ? 'border-l' : 'border-r'} border-white/5` : 'rounded-xl border-kronos-border'}
         ${hoverOpen ? 'group-hover/nav:shadow-[0_8px_40px_rgba(0,0,0,0.7)]' : ''}`}>
 
         {/* Profile card */}
         <div className="flex-shrink-0 p-2">
-          <div className={`flex items-center gap-3 p-1 rounded-lg ${compact ? '' : 'bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]'}`}>
+          <div className={`flex items-center gap-3 p-1 rounded-lg ${compact ? '' : 'bg-kronos-surface ring-1 ring-inset ring-kronos-border'}`}>
             <div className="relative w-10 h-10 flex-shrink-0">
               <div className="w-10 h-10 rounded-lg bg-kronos-accent/15 ring-1 ring-kronos-accent/40 flex items-center justify-center">
                 {uiIcon('IconMastery.png') ?
@@ -143,13 +143,13 @@ export default function NavRail({
         </div>
 
         {/* Footer: settings, about, collapse */}
-        <div className="flex-shrink-0 border-t border-white/[0.06] py-2 flex flex-col gap-0.5">
+        <div className="flex-shrink-0 border-t border-kronos-border py-2 flex flex-col gap-0.5">
           {NAV_FOOTER.map(renderItem)}
           {!compact &&
             <button
               onClick={onTogglePin}
               title={pinned ? tr('shell.unpin_menu', 'Collapse menu') : tr('shell.pin_menu', 'Keep menu open')}
-              className="mx-2 w-[calc(100%-1rem)] h-9 flex items-center rounded-lg text-kronos-dim hover:text-kronos-text hover:bg-white/[0.06] transition-colors">
+              className="mx-2 w-[calc(100%-1rem)] h-9 flex items-center rounded-lg text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover transition-colors">
               <span className="w-12 flex-shrink-0 flex items-center justify-center">
                 {pinned ? <ChevronsLeft size={18} /> : <ChevronsRight size={18} />}
               </span>

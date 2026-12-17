@@ -350,18 +350,18 @@ function FoundryPanel({ isOpen, onClose, inventoryData, foundryFilters, setFound
                                     {/* Blueprint Status */}
                                     <div className={`flex items-center px-3 py-1.5 rounded-lg border transition-colors ${item.bpCount > 0 ? 'bg-green-500/10 border-green-500/30 text-green-400' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
                                       <div className={`${item.bpCount > 0 ? 'bg-green-400 shadow-[0_0_5px_rgba(74,222,128,0.5)]' : 'bg-red-400'}`} />
-                                      <span className="text-[10px] font-black uppercase tracking-wider">{t('inventory.blueprint')}{' '}{item.bpCount}</span>
+                                      <span className="text-[11px] font-medium">{t('inventory.blueprint')}{' '}{item.bpCount}</span>
                                     </div>
 
                                     {/* Crafted Status */}
-                                    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ${item.fullItemOwned ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                      <span className="text-[10px] font-black uppercase tracking-wider">{t('inventory.crafted')}{' '}{item.ownedCount || 0}</span>
+                                    <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${item.fullItemOwned ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
+                                      <span className="text-[11px] font-medium">{t('inventory.crafted')}{' '}{item.ownedCount || 0}</span>
                                     </div>
 
                                     {/* Mastery Status */}
                                     {item.hasMastery &&
-                                      <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ${item.isMastered ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                        <span className="text-[10px] font-black uppercase tracking-wider">{item.isMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
+                                      <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${item.isMastered ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
+                                        <span className="text-[11px] font-medium">{item.isMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
                                       </div>
                                     }
                                   </div>
@@ -877,22 +877,28 @@ export default function Inventory() {
   const tabLabel = INVENTORY_TABS.find((t) => t.id === activeTab)?.label ?? activeTab;
 
   const renderHeaderPanel = () =>
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col gap-3">
+      {/* Category Tabs */}
+      <Tabs tabs={INVENTORY_TABS.map((t) => {
+        const iconMap = { all: 'All', warframes: 'Warframe', weapons: 'Primary', companions: 'Companion', companion_weapons: 'Sentinels', archweapons: 'Archgun', vehicles: 'Vehicles', amps: 'Amps', resources: 'Resources', prime_parts: 'PrimeParts', ayatan: 'Ayatan' };
+        const iconName = iconMap[t.id] || t.id;
+        return { ...t, icon: iconsPath ? convertFileSrc(`${iconsPath}/Categories/${iconName}.png`) : null };
+      })} activeTab={activeTab} onChange={(id) => { setActiveTab(id); setCurrentFilters({}); setSortCriteria('name'); setSortDirection('asc'); }} />
+      <div className="flex items-center gap-2 flex-wrap">
         {/* Search Bar */}
-        <div className="relative flex-1 group">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-kronos-dim group-focus-within:text-kronos-accent transition-colors" size={18} />
+        <div className="relative flex-1 min-w-[220px] group">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-kronos-dim group-focus-within:text-kronos-accent transition-colors" size={16} />
           <Input
             placeholder={t('inventory.search_placeholder', { tab: tabLabel })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-12 bg-black/20 border-white/5 focus:bg-black/40 h-[42px]" />
+            className="pl-11 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
 
         </div>
 
         {/* Filter Tags In-line */}
         {(FILTER_CONFIG[activeTab] ?? []).length > 0 &&
-          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-xl border border-white/5 h-[42px] px-2">
+          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
             <Filter size={14} className="text-kronos-dim mx-1" />
             <div className="flex gap-1">
               {(FILTER_CONFIG[activeTab] ?? []).map((f) => {
@@ -910,11 +916,11 @@ export default function Inventory() {
                         return rest;
                       });
                     }}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase transition-all whitespace-nowrap ${state === 'yes' ?
-                      'bg-kronos-accent text-kronos-bg shadow-[0_0_10px_rgba(var(--kronos-accent-rgb),0.3)]' :
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap ${state === 'yes' ?
+                      'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' :
                       state === 'no' ?
-                        'bg-red-500/20 text-red-400 shadow-[0_0_10px_rgba(255,0,0,0.15)]' :
-                        'text-kronos-dim hover:text-white hover:bg-white/5'}`
+                        'bg-red-500/15 text-red-300 ring-1 ring-inset ring-red-500/40' :
+                        'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`
                     }>
 
                     {label}
@@ -926,7 +932,7 @@ export default function Inventory() {
         }
 
         {/* Sort Controls In-line */}
-        <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-xl border border-white/5 h-[42px] px-2">
+        <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
           <ArrowUpDown size={12} className="text-kronos-accent mx-1" />
           <div className="flex gap-1">
             {(sortOptions ?? []).map((c) => {
@@ -951,7 +957,7 @@ export default function Inventory() {
                       else if (valueMetric === 'ducat_plat' && sortDirection === 'asc') setSortDirection('desc');
                       else { setValueMetric('plat'); setSortDirection('asc'); }
                     }}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${valueActive ? 'bg-kronos-accent text-kronos-bg shadow-[0_0_10px_rgba(var(--kronos-accent-rgb),0.3)]' : 'text-kronos-dim hover:text-white hover:bg-white/5'}`}>
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${valueActive ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
 
                     {valueActive ? (valueMetric === 'plat' ? t('ui.inventory.sort_plat') : valueMetric === 'ducat' ? t('ui.inventory.sort_ducat') : t('ui.inventory.sort_ducat_plat')) : c.label}
                     {valueActive && valueMetric === 'ducat_plat' ? (
@@ -980,7 +986,7 @@ export default function Inventory() {
                       setSortDirection('asc');
                     }
                   }}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${isActive ? 'bg-kronos-accent text-kronos-bg shadow-[0_0_10px_rgba(var(--kronos-accent-rgb),0.3)]' : 'text-kronos-dim hover:text-white hover:bg-white/5'}`}>
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${isActive ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
 
                   {c.label}
                 </button>);
@@ -991,11 +997,11 @@ export default function Inventory() {
 
         {/* Prime parts view toggle: sets vs individual parts */}
         {activeTab === 'prime_parts' &&
-          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-xl border border-white/5 h-[42px] px-2">
+          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
             <Eye size={14} className="text-kronos-dim mx-1" />
             <button
               onClick={() => switchPrimeView(primeViewMode === 'sets' ? 'parts' : 'sets')}
-              className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase transition-all whitespace-nowrap ${primeViewMode === 'parts' ? 'bg-kronos-accent text-kronos-bg shadow-[0_0_10px_rgba(var(--kronos-accent-rgb),0.3)]' : 'text-kronos-dim hover:text-white hover:bg-white/5'}`}>
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap ${primeViewMode === 'parts' ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
 
               {primeViewMode === 'sets' ? t('ui.inventory.view_sets') : t('ui.inventory.view_parts')}
             </button>
@@ -1006,10 +1012,10 @@ export default function Inventory() {
         <Button
           variant="secondary"
           onClick={() => setShowFoundry(true)}
-          className="relative flex items-center gap-2 h-[42px] px-4 border-white/5 bg-black/20 hover:bg-black/40">
+          className="relative flex items-center gap-2 h-10 px-3.5 !bg-black/20 hover:!bg-kronos-surface-hover border-0 ring-1 ring-inset ring-kronos-border">
 
           <img src={uiPath ? convertFileSrc(`${uiPath}/IconFoundry.png`) : ''} alt="Foundry" className="w-5 h-5 object-contain" />
-          <span className="text-[11px] font-black uppercase tracking-widest">{t('ui.inventory.foundry')}</span>
+          <span className="text-[13px] font-medium">{t('ui.inventory.foundry')}</span>
           {inventoryData?.foundry?.some((i) => i.ready) &&
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
@@ -1019,12 +1025,6 @@ export default function Inventory() {
         </Button>
       </div>
 
-      {/* Category Tabs */}
-      <Tabs tabs={INVENTORY_TABS.map((t) => {
-        const iconMap = { all: 'All', warframes: 'Warframe', weapons: 'Primary', companions: 'Companion', companion_weapons: 'Sentinels', archweapons: 'Archgun', vehicles: 'Vehicles', amps: 'Amps', resources: 'Resources', prime_parts: 'PrimeParts', ayatan: 'Ayatan' };
-        const iconName = iconMap[t.id] || t.id;
-        return { ...t, icon: iconsPath ? convertFileSrc(`${iconsPath}/Categories/${iconName}.png`) : null };
-      })} activeTab={activeTab} onChange={(id) => { setActiveTab(id); setCurrentFilters({}); setSortCriteria('name'); setSortDirection('asc'); }} />
     </div>;
 
 
@@ -1079,11 +1079,11 @@ export default function Inventory() {
                       const setValue = primePrices?.[set.setPath] ?? set.parts.reduce((sum, p) => sum + (primePrices?.[p.unique_name] ?? 0) * (p.need ?? 1), 0);
 
                       return (
-                        <div key={set.name + idx} className={`relative rounded-xl border border-white/5 overflow-hidden flex flex-col bg-kronos-panel/20 ${isComplete ? 'border-green-500/30' : ''}`}>
+                        <div key={set.name + idx} className={`relative rounded-xl overflow-hidden flex flex-col bg-kronos-surface ring-1 ring-inset ${isComplete ? 'ring-green-500/30' : 'ring-kronos-border'}`}>
                           {isPriceLoading ?
                             <span className="absolute top-4 right-4 z-10 inline-block w-6 h-3 bg-white/10 rounded animate-pulse" /> :
                             (setValue > 0 || (set._ducats ?? 0) > 0) &&
-                            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 bg-zinc-800/90 border border-zinc-600 rounded px-1.5 py-0.5">
+                            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 bg-black/55 ring-1 ring-white/10 rounded-md px-1.5 py-0.5 backdrop-blur-sm">
                               {sortCriteria === 'value' && valueMetric === 'ducat_plat' && setValue > 0 &&
                                 <span className="text-[11px] font-bold text-kronos-accent">
                                   {(set._ducats / setValue).toFixed(1)}
@@ -1114,9 +1114,9 @@ export default function Inventory() {
                             <div className="flex-1 min-w-0">
                               <div className="flex justify-between items-start">
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-xl font-black text-kronos-text uppercase whitespace-normal leading-tight">{set.name} {t('inventory.set')}</p>
+                                  <p className="text-lg font-semibold text-kronos-text whitespace-normal leading-tight">{set.name} {t('inventory.set')}</p>
                                   <div className="flex items-center gap-2 mt-2">
-                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded inline-block ${isComplete ? 'bg-green-500/20 text-green-400' : 'bg-kronos-accent/20 text-kronos-accent'}`}>
+                                    <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md inline-block ${isComplete ? 'bg-green-500/20 text-green-400' : 'bg-kronos-accent/20 text-kronos-accent'}`}>
                                       {setsPossible > 0 ? `${setsPossible} Set${setsPossible > 1 ? 's' : ''}` : `${totalOwned}/${totalNeed} (${Math.round(completion)}%)`}
                                     </span>
                                   </div>
@@ -1125,19 +1125,19 @@ export default function Inventory() {
 
                               <div className="flex flex-wrap gap-2 mt-4">
                                 {/* Owned Status */}
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ${isParentOwned ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                  <span className="text-[10px] font-black uppercase tracking-wider">{set.owned ? t('ui.inventory.badge_owned') : t('ui.inventory.badge_unowned')}</span>
+                                <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${isParentOwned ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
+                                  <span className="text-[11px] font-medium">{set.owned ? t('ui.inventory.badge_owned') : t('ui.inventory.badge_unowned')}</span>
                                 </div>
 
                                 {/* Mastery Status */}
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ${isParentMastered ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                  <span className="text-[10px] font-black uppercase tracking-wider">{isParentMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
+                                <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${isParentMastered ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
+                                  <span className="text-[11px] font-medium">{isParentMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
                                 </div>
 
                                 {/* Vaulted Status */}
                                 {set.vaulted &&
-                                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors bg-amber-500/10 border-amber-500/30 text-amber-400">
-                                    <span className="text-[10px] font-black uppercase tracking-wider">{t('ui.inventory.badge_vaulted')}</span>
+                                  <div className="flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors bg-amber-500/10 border-amber-500/30 text-amber-400">
+                                    <span className="text-[11px] font-medium">{t('ui.inventory.badge_vaulted')}</span>
                                   </div>
                                 }
                               </div>
@@ -1263,7 +1263,7 @@ export default function Inventory() {
 
                       }
                       return (
-                        <div key={item.unique_name + idx} className={`relative rounded-xl border overflow-hidden bg-kronos-panel/20 flex items-stretch h-32 ${item.quantity > 0 ? 'border-white/5' : 'border-white/5 border-dashed opacity-60'}`}>
+                        <div key={item.unique_name + idx} className={`relative rounded-xl overflow-hidden flex items-stretch h-32 ring-1 ring-inset ${item.quantity > 0 ? 'bg-kronos-surface ring-kronos-border' : 'bg-kronos-surface/50 ring-white/10 opacity-60'}`}>
                           {item.isOptimal &&
                             <div className="absolute top-2 right-2 z-10 px-2 py-0.5 bg-yellow-500 text-black text-[9px] font-black uppercase tracking-wider rounded shadow-lg">{t('ui.inventory.optimal')}
 
@@ -1279,7 +1279,7 @@ export default function Inventory() {
                             }
                           </div>
                           <div className="flex flex-col justify-center gap-1 py-3 pr-4 min-w-0 flex-1">
-                            <p className="text-sm font-black text-kronos-text uppercase leading-tight whitespace-normal">{item.name.replace('Ayatan ', '').replace(' Sculpture', '')}</p>
+                            <p className="text-sm font-semibold text-kronos-text leading-tight whitespace-normal">{item.name.replace('Ayatan ', '').replace(' Sculpture', '')}</p>
                             <p className="text-base font-bold text-kronos-text leading-tight">{item.quantity > 0 ? `×${item.quantity}` : t('inventory.none_owned')}</p>
                             <p className={`text-[11px] font-black ${item.sockets > 0 ? 'text-green-400' : 'text-kronos-dim'}`}>
                               {item.sockets} {t('inventory.filled')} · {(item.quantity * item.filledEndo).toLocaleString()}{t('inventory.endo')}
@@ -1305,13 +1305,13 @@ export default function Inventory() {
                       const isModOrResource = ['mods', 'resources', 'arcanes'].includes(item.category);
                       const hasLoadout = item.loadouts || item.archonShards || item.focusLens;
                       return (
-                        <Card key={item.unique_name + idx} glow={!isUnowned} className={`relative p-0 overflow-hidden flex min-h-40 group transition-all duration-300 ${isUnowned ? 'bg-kronos-panel/10 border-2 border-dashed border-kronos-accent' : 'border-kronos-panel/40'} ${hasLoadout ? 'cursor-pointer hover:border-kronos-accent/50' : ''}`} onClick={hasLoadout ? () => setSelectedItem(item) : undefined}>
+                        <div key={item.unique_name + idx} className={`relative overflow-hidden flex gap-3 p-3 min-h-36 group rounded-xl transition-colors duration-200 ${isUnowned ? 'bg-kronos-surface/50 ring-1 ring-inset ring-white/10 opacity-70 hover:opacity-100' : 'bg-kronos-surface ring-1 ring-inset ring-kronos-border hover:ring-kronos-accent/40 hover:bg-kronos-surface-hover'} ${hasLoadout ? 'cursor-pointer' : ''}`} onClick={hasLoadout ? () => setSelectedItem(item) : undefined}>
 
                           {/* Platinum + Ducat prices (prime parts) */}
                           {isPrimePart && (((item._value ?? 0) > 0 || (item._ducats ?? 0) > 0) || (primeViewMode === 'parts' && isPriceLoading)) &&
                             (primeViewMode === 'parts' && isPriceLoading ?
                               <span className="absolute top-4 right-4 z-20 inline-block w-6 h-3 bg-white/10 rounded animate-pulse" /> :
-                              <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 bg-zinc-800/90 border border-zinc-600 rounded px-1.5 py-0.5">
+                              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 bg-black/55 ring-1 ring-white/10 rounded-md px-1.5 py-0.5 backdrop-blur-sm">
                                 {sortCriteria === 'value' && valueMetric === 'ducat_plat' && (item._value ?? 0) > 0 &&
                                   <span className="text-[10px] font-bold text-kronos-accent">
                                     {((item._ducats ?? 0) / item._value).toFixed(1)}
@@ -1333,7 +1333,7 @@ export default function Inventory() {
                           }
 
                           {/* Image column */}
-                          <div className={`w-32 flex-shrink-0 relative overflow-hidden border-r border-white/5 flex items-center justify-center ${isModFrame(item) ? '' : 'bg-kronos-panel/30 p-3'}`}>
+                          <div className={`w-28 h-28 flex-shrink-0 self-center relative overflow-hidden rounded-lg ring-1 ring-inset ring-kronos-border flex items-center justify-center ${isModFrame(item) ? '' : 'bg-black/25 p-2.5'}`}>
                             {isModFrame(item) ?
                               <>
                                 <div className="absolute inset-0" style={{ backgroundImage: `url(${modBg(item.modFrame, item)})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
@@ -1365,18 +1365,18 @@ export default function Inventory() {
                           </div>
 
                           {/* Info column */}
-                          <div className="flex-1 px-4 py-3 flex flex-col justify-between min-w-0 overflow-hidden">
+                          <div className="flex-1 flex flex-col justify-between min-w-0 overflow-hidden">
 
                             {/* Top: category label + name */}
                             <div className="min-w-0">
-                              <span className="text-[9px] font-black text-kronos-accent uppercase tracking-widest block whitespace-normal leading-none mb-1">
+                              <span className="text-[11px] font-medium text-kronos-accent block whitespace-normal leading-none mb-1">
                                 {item.category === 'mods' ? (item.rarity ? t(`ui.inventory.mod_rarity_${item.rarity.toLowerCase()}`) : t('ui.inventory.badge_mod')) : item.weapon_type || item.vehicle_type ? t(`ui.inventory.filter_${(item.weapon_type || item.vehicle_type).toLowerCase()}`) : (isPrimePart ? t('ui.inventory.badge_prime_part') : t(`ui.inventory.cat_${item.category?.toLowerCase()}`))}
                               </span>
-                              <h4 className="font-bold text-sm uppercase whitespace-normal text-kronos-text leading-tight mt-0.5">
+                              <h4 className="font-semibold text-[15px] whitespace-normal text-kronos-text leading-snug mt-0.5 pr-14">
                                 {item.name}
                               </h4>
                               {item.description &&
-                                <p className="text-[10px] text-kronos-dim/70 mt-0.5 line-clamp-2 leading-relaxed">
+                                <p className="text-[11px] text-kronos-dim/80 mt-1 line-clamp-2 leading-relaxed">
                                   {item.description.split(/\r\n/).map((line, i, arr) => (
                                     <Fragment key={i}>
                                       {line}
@@ -1390,20 +1390,20 @@ export default function Inventory() {
                             {/* Middle: Sub-components (centered and larger) */}
                             <div className="flex-1 flex flex-col justify-center py-1">
                               {item.components && item.components.length > 0 &&
-                                <div className="flex flex-wrap gap-x-2 gap-y-1">
+                                <div className="flex flex-wrap gap-1.5">
                                   {item.components.map((comp, ci) =>
-                                    <span key={ci} className="text-[11px] font-bold text-kronos-dim uppercase tracking-tight leading-none bg-white/5 px-1.5 py-0.5 rounded border border-white/5">{comp}</span>
+                                    <span key={ci} className="text-[11px] font-medium text-kronos-dim leading-none bg-black/25 px-2 py-1 rounded-md ring-1 ring-inset ring-kronos-border">{comp}</span>
                                   )}
                                 </div>
                               }
                             </div>
 
                             {/* Bottom: status row */}
-                            <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-2 border-t border-white/5">
+                            <div className="flex items-center flex-wrap gap-x-3 gap-y-1 pt-2 border-t border-kronos-border">
 
                               {/* Rank -- shown for equipment and mods */}
                               {!isUnowned && item.rank !== undefined && item.max_rank !== undefined && item.max_rank > 0 &&
-                                <span className={`text-[10px] font-black uppercase ${item.rank === item.max_rank ? 'text-blue-400' : 'text-kronos-dim'}`}>
+                                <span className={`text-[11px] font-medium ${item.rank === item.max_rank ? 'text-blue-400' : 'text-kronos-dim'}`}>
                                   R{item.rank}/{item.max_rank}
                                 </span>
                               }
@@ -1411,20 +1411,20 @@ export default function Inventory() {
                               {/* Mastery (equipment) */}
                               {!isModOrResource && (
                                 item.mastered ?
-                                  <span className="text-[10px] font-black uppercase text-blue-400 flex items-center gap-1"><Gem size={10} className="fill-current/20" />{t('ui.comp.mastered')}</span> :
-                                  <span className={`text-[10px] font-black uppercase flex items-center gap-1 ${isUnowned ? 'text-kronos-dim/30' : 'text-kronos-dim'}`}><Gem size={10} />{item.owned ? t('ui.inventory.badge_unmastered') : t('ui.inventory.badge_unowned')}</span>)
+                                  <span className="text-[11px] font-medium text-blue-400 flex items-center gap-1"><Gem size={10} className="fill-current/20" />{t('ui.comp.mastered')}</span> :
+                                  <span className={`text-[11px] font-medium flex items-center gap-1 ${isUnowned ? 'text-kronos-dim/30' : 'text-kronos-dim'}`}><Gem size={10} />{item.owned ? t('ui.inventory.badge_unmastered') : t('ui.inventory.badge_unowned')}</span>)
                               }
 
                               {/* Subsumed (warframes) */}
                               {item.subsumed &&
-                                <span className="text-[10px] font-black uppercase text-purple-400 flex items-center gap-1">
+                                <span className="text-[11px] font-medium text-purple-400 flex items-center gap-1">
                                   <span className="text-xs">⚗</span>{t('ui.comp.subsumed')}
                                 </span>
                               }
 
                               {/* Stock count (mods, resources, arcanes, prime parts, veiled rivens) */}
                               {(isModOrResource || isPrimePart || item.veiled) && item.quantity !== undefined &&
-                                <span className={`text-[10px] font-black uppercase ${item.quantity > 0 ? 'text-kronos-accent' : 'text-kronos-dim/30'}`}>
+                                <span className={`text-[11px] font-medium ${item.quantity > 0 ? 'text-kronos-accent' : 'text-kronos-dim/30'}`}>
                                   {item.quantity > 0 ? `×${item.quantity}` : t('ui.inventory.badge_unowned')}
                                 </span>
                               }
@@ -1435,7 +1435,7 @@ export default function Inventory() {
                                   position="top"
                                   content={
                                     <div className="max-w-[200px]">
-                                      <p className="text-[10px] font-black uppercase text-orange-400">{t('ui.inventory.incarnon_evolution')}</p>
+                                      <p className="text-[11px] font-medium text-orange-400">{t('ui.inventory.incarnon_evolution')}</p>
                                       <p className="text-[12px] font-bold text-kronos-text mt-0.5">
                                         {item.incarnon_evolution_level >= 0 ?
                                           t('ui.inventory.incarnon_rank', { level: item.incarnon_evolution_level }) :
@@ -1444,7 +1444,7 @@ export default function Inventory() {
                                     </div>
                                   }>
 
-                                  <span className="text-[10px] font-black uppercase text-orange-400 flex items-center gap-1 cursor-help">
+                                  <span className="text-[11px] font-medium text-orange-400 flex items-center gap-1 cursor-help">
                                     <Zap size={10} className="fill-current" />{t('ui.inventory.filter_incarnon')}
                                   </span>
                                 </Tooltip>
@@ -1456,7 +1456,7 @@ export default function Inventory() {
                                   position="bottom"
                                   content={
                                     <div className="space-y-1 max-w-[220px]">
-                                      <p className="text-[10px] font-black uppercase text-kronos-accent mb-1">{t('ui.inventory.needed_to_craft')}</p>
+                                      <p className="text-[11px] font-medium text-kronos-accent mb-1">{t('ui.inventory.needed_to_craft')}</p>
                                       {item.crafting_details.map((d, i) =>
                                         <p key={i} className="text-[11px] text-kronos-text flex justify-between gap-2">
                                           <span>{d.name}</span>
@@ -1466,7 +1466,7 @@ export default function Inventory() {
                                     </div>
                                   }>
 
-                                  <span className="text-[10px] font-black uppercase text-yellow-500 flex items-center gap-1 cursor-help">
+                                  <span className="text-[11px] font-medium text-yellow-500 flex items-center gap-1 cursor-help">
                                     <Zap size={10} className="fill-current" />{t('ui.inventory.crafting_ingredient')}
                                   </span>
                                 </Tooltip>
@@ -1497,10 +1497,10 @@ export default function Inventory() {
                                     position="bottom"
                                     content={
                                       <div className="max-w-[300px] max-h-[250px] overflow-y-auto space-y-1.5">
-                                        <p className="text-[10px] font-black uppercase text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
+                                        <p className="text-[11px] font-medium text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
                                         {missionSources.length > 0 &&
                                           <div>
-                                            <p className="text-[9px] font-bold text-kronos-dim uppercase tracking-wider mb-0.5">{t('ui.inventory.missions')}</p>
+                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.missions')}</p>
                                             {missionSources.map((s, i) =>
                                               <p key={`m-${i}`} className="text-[10px] text-kronos-text leading-tight">
                                                 {s.nodeName} {s.rotation ? `(Rot ${s.rotation})` : ''}
@@ -1511,7 +1511,7 @@ export default function Inventory() {
                                         }
                                         {relicSources.length > 0 &&
                                           <div>
-                                            <p className="text-[9px] font-bold text-kronos-dim uppercase tracking-wider mb-0.5">{t('nav.relics')}</p>
+                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('nav.relics')}</p>
                                             {relicSources.map((s, i) =>
                                               <p key={`r-${i}`} className="text-[10px] text-kronos-text leading-tight">{s.relicName || s.relicManifest} ({s.rarity ? s.rarity.charAt(0).toUpperCase() + s.rarity.slice(1).toLowerCase() : ''})</p>
                                             )}
@@ -1519,7 +1519,7 @@ export default function Inventory() {
                                         }
                                         {enemySources.length > 0 &&
                                           <div>
-                                            <p className="text-[9px] font-bold text-kronos-dim uppercase tracking-wider mb-0.5">{t('ui.inventory.enemy_drops')}</p>
+                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.enemy_drops')}</p>
                                             {enemySources.map((s, i) =>
                                               <p key={`e-${i}`} className="text-[10px] text-kronos-text leading-tight">
                                                 {s.enemyName}
@@ -1530,7 +1530,7 @@ export default function Inventory() {
                                         }
                                         {bountySources.length > 0 &&
                                           <div>
-                                            <p className="text-[9px] font-bold text-kronos-dim uppercase tracking-wider mb-0.5">{t('ui.dashboard.bounties')}</p>
+                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.dashboard.bounties')}</p>
                                             {bountySources.map((s, i) =>
                                               <p key={`b-${i}`} className="text-[10px] text-kronos-text leading-tight">
                                                 {s.bountyLevel}{s.stage ? ` (${s.stage})` : ''}{s.rotation ? ` Rot ${s.rotation}` : ''}
@@ -1541,7 +1541,7 @@ export default function Inventory() {
                                         }
                                         {otherSources.length > 0 &&
                                           <div>
-                                            <p className="text-[9px] font-bold text-kronos-dim uppercase tracking-wider mb-0.5">{t('ui.inventory.other')}</p>
+                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.other')}</p>
                                             {otherSources.map((s, i) =>
                                               <p key={`o-${i}`} className="text-[10px] text-kronos-text leading-tight">
                                                 {s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type}
@@ -1553,7 +1553,7 @@ export default function Inventory() {
                                       </div>
                                     }>
 
-                                    <span className="text-[10px] font-black uppercase text-kronos-dim flex items-center gap-1 cursor-help hover:text-kronos-accent transition-colors">
+                                    <span className="text-[11px] font-medium text-kronos-dim flex items-center gap-1 cursor-help hover:text-kronos-accent transition-colors">
                                       <Layers size={10} />{t('ui.inventory.sources')}
                                     </span>
                                   </Tooltip>);
@@ -1561,7 +1561,7 @@ export default function Inventory() {
                               })()}
                             </div>
                           </div>
-                        </Card>);
+                        </div>);
 
                     })}
                   </div>
@@ -1593,7 +1593,7 @@ function renderHeaderStats(inventoryData, iconsPath) {
     <div className="flex items-stretch gap-1.5 min-w-[50px] relative group">
       {icon && <img src={icon} className="w-[30px] object-contain flex-shrink-0 self-stretch" alt="" />}
       <div className="flex flex-col justify-between py-[1px] min-w-0">
-        <span className={`text-[10px] ${accent} uppercase font-black tracking-widest leading-tight`}>{label}</span>
+        <span className={`text-[11px] ${accent} font-medium leading-tight`}>{label}</span>
         <span className="text-sm font-bold text-kronos-text leading-tight">{value}</span>
       </div>
       {tooltip}

@@ -7,6 +7,14 @@ import { loadSettings, getSetting, setSetting } from '../lib/settings'
 const ThemeContext = createContext()
 
 export const THEMES = [
+  // Curated themes (see index.css)
+  { id: 'midnight', name: 'Midnight' },
+  { id: 'tokyonight', name: 'Tokyo Night' },
+  { id: 'catppuccin', name: 'Catppuccin' },
+  { id: 'rosepine', name: 'Rosé Pine' },
+  { id: 'nord', name: 'Nord' },
+  { id: 'dracula', name: 'Dracula' },
+  // Original Kronos themes
   { id: 'vitruvian', name: 'Vitruvian' },
   { id: 'baruuk', name: 'Baruuk' },
   { id: 'conquera', name: 'Conquera' },
@@ -25,12 +33,12 @@ export const THEMES = [
 
 export function ThemeProvider({ children }) {
   const [loaded, setLoaded] = useState(false)
-  const [theme, setThemeState] = useState('vitruvian')
+  const [theme, setThemeState] = useState('midnight')
   const [cursorStyle, setCursorStyleState] = useState('system')
   const [cursorTint, setCursorTintState] = useState(false)
   const [uiPath, setUiPath] = useState('')
   
-  const themeRef = useRef('vitruvian')
+  const themeRef = useRef('midnight')
   const cursorStyleRef = useRef('system')
   const cursorTintRef = useRef(false)
   
@@ -40,7 +48,7 @@ export function ThemeProvider({ children }) {
       loadSettings(),
       invoke('get_ui_path').then(setUiPath).catch(() => {}),
     ]).then(() => {
-      const saved = getSetting('kronos-theme', 'vitruvian')
+      const saved = getSetting('kronos-theme', 'midnight')
       setThemeState(saved)
       themeRef.current = saved
       document.documentElement.setAttribute('data-theme', saved)
