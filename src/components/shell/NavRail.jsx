@@ -87,7 +87,7 @@ function Flyout({ anchor, side, item, activeTab, onSelect, uiIcon, labelOf, onEn
 }
 
 export default function NavRail({
-  activeTab, onSelect, uiIcon, iconsPath, account, inventoryData, lastUpdate, monitorResult,
+  activeTab, onSelect, uiIcon, iconsPath, account, inventoryData, lastUpdate, monitorResult, isTestInventory = false,
   side = 'left', compact = false, pinned = true, onTogglePin, updateAvailable = false,
 }) {
   const tr = useTr();
@@ -105,10 +105,11 @@ export default function NavRail({
 
   // --- Data age --------------------------------------------------------------
   const lastMs = lastUpdate ? parseInt(lastUpdate, 10) : 0;
-  const stale = !!account && (!lastMs || Date.now() - lastMs > STALE_MS || monitorResult === 'error' || monitorResult === 'cached');
+  const stale = !!account && !isTestInventory && (!lastMs || Date.now() - lastMs > STALE_MS || monitorResult === 'error' || monitorResult === 'cached');
   const statusLine = !account ? tr('shell.no_account', 'No inventory synced') :
+    isTestInventory ? tr('shell.test_inventory', 'Test inventory') :
     stale ? tr('shell.old_data', 'Using old data') : tr('shell.up_to_date', 'Up to date');
-  const updatedLine = lastMs ? tr('shell.updated_at', 'Updated {time}', { time: formatLastUpdate(lastUpdate) }) : null;
+  const updatedLine = isTestInventory ? null : lastMs ? tr('shell.updated_at', 'Updated {time}', { time: formatLastUpdate(lastUpdate) }) : null;
 
   // --- Prime collection ------------------------------------------------------
   const prime = useMemo(() => {

@@ -227,11 +227,12 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState(DEFAULT_SCREEN);
   const [sidebarActive, setSidebarActive] = useState(false);
   const [sidebarSide, setSidebarSide] = useState('left');
-  const { lastUpdate, monitorResult, inventoryData } = useMonitoring();
+  const { lastUpdate, monitorResult, inventoryData, isTestInventory } = useMonitoring();
   const { updateState } = useUpdate();
   const [scannerStatus, setScannerStatus] = useState('idle'); // 'idle' | 'waiting' | 'active'
   const [navPinned, setNavPinned] = useState(true);
   const [worldPanelOpen, setWorldPanelOpen] = useState(true);
+  const [navOpen, setNavOpen] = useState(true);
   const [iconsPath, setIconsPath] = useState('');
 
   const { uiIcon } = useUIIcons(ICON_NAMES);
@@ -241,6 +242,7 @@ function AppContent() {
     loadSettings().then(() => {
       setNavPinned(getSetting('shell_nav_pinned', true) !== false);
       setWorldPanelOpen(getSetting('shell_world_panel_open', true) !== false);
+      setNavOpen(getSetting('shell_nav_open', true) !== false);
     }).catch(() => {});
     invoke('get_icons_path').then(setIconsPath).catch(() => {});
   }, []);
@@ -248,6 +250,13 @@ function AppContent() {
   const toggleNavPinned = () => {
     setNavPinned((v) => {
       setSetting('shell_nav_pinned', !v).catch(() => {});
+      return !v;
+    });
+  };
+
+  const toggleNav = () => {
+    setNavOpen((v) => {
+      setSetting('shell_nav_open', !v).catch(() => {});
       return !v;
     });
   };
@@ -350,10 +359,13 @@ function AppContent() {
         updateAvailable={updateState.status === 'available'}
         onOpenSettings={() => goTo('settings')}
         worldPanelOpen={worldPanelOpen}
-        onToggleWorldPanel={toggleWorldPanel} />
+        onToggleWorldPanel={toggleWorldPanel}
+        navOpen={navOpen}
+        onToggleNav={toggleNav} />
       }
 
       <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive ? '' : 'gap-2 px-2 pb-2'} ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
+        {(sidebarActive || navOpen) &&
         <NavRail
           activeTab={activeTab}
           onSelect={goTo}
@@ -361,6 +373,7 @@ function AppContent() {
           iconsPath={iconsPath}
           account={inventoryData?.account}
           inventoryData={inventoryData}
+          isTestInventory={isTestInventory}
           lastUpdate={lastUpdate}
           monitorResult={monitorResult}
           side={sidebarActive ? sidebarSide : 'left'}
@@ -368,6 +381,7 @@ function AppContent() {
           pinned={navPinned}
           onTogglePin={toggleNavPinned}
           updateAvailable={updateState.status === 'available'} />
+        }
 
         {/* Current screen */}
         <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${sidebarActive ? '' : 'rounded-xl border border-kronos-border'}`}>
@@ -380,7 +394,7 @@ function AppContent() {
           </Suspense>
         </main>
 
-        {!sidebarActive && worldPanelOpen && <WorldPanel iconsPath={iconsPath} />}
+        {!sidebarActive && worldPanelOpen && <WorldPanel iconsPath={iconsPath} onClose={toggleWorldPanel} />}
 
       {/* ── Resize handle for sidebar mode ── */}
       {sidebarActive &&

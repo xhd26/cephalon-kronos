@@ -1,8 +1,8 @@
-// Slim top bar: app name on the left; live status (inventory sync, log scanner),
+// Slim top bar: menu toggle and app name on the left; live status (inventory sync, log scanner),
 // update notice and the world-panel toggle on the right. It sits on the shell
 // background, above the floating panels.
 
-import { PanelRightClose, PanelRightOpen, Download } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Download } from 'lucide-react';
 import { useUi } from '../../contexts/UiContext';
 import { useTr } from './shellUtils';
 
@@ -29,7 +29,7 @@ function Status({ dotClass, label, title }) {
 
 export default function TopBar({
   uiIcon, monitorResult, scannerStatus, updateAvailable,
-  onOpenSettings, worldPanelOpen, onToggleWorldPanel,
+  onOpenSettings, worldPanelOpen, onToggleWorldPanel, navOpen, onToggleNav,
 }) {
   const { t } = useUi();
   const tr = useTr();
@@ -44,8 +44,16 @@ export default function TopBar({
 
   return (
     <header className="h-12 flex-shrink-0 flex items-center justify-between gap-4 px-4 z-50">
-      {/* Brand */}
+      {/* Menu toggle + brand */}
       <div className="flex items-center gap-2.5 min-w-0">
+        <button
+          onClick={onToggleNav}
+          title={navOpen ? tr('shell.hide_menu', 'Hide menu') : tr('shell.show_menu', 'Show menu')}
+          aria-label={navOpen ? tr('shell.hide_menu', 'Hide menu') : tr('shell.show_menu', 'Show menu')}
+          className={`-ml-1.5 h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors
+            ${navOpen ? 'text-kronos-text bg-kronos-surface-hover' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
+          {navOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+        </button>
         <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center">
           {uiIcon('IconKronos.png') && <img src={uiIcon('IconKronos.png')} alt="" className="w-full h-full object-contain" />}
         </div>

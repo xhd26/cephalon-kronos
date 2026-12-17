@@ -84,7 +84,7 @@ export default function SettingsScreen() {
   const tr = useTr();
   const [settingsTab, setSettingsTab] = useState('general');
   const { theme, setTheme, themes, cursorStyle, setCursorStyle, cursorTint, setCursorTint } = useTheme();
-  const { isMonitoring, startMonitoring, stopMonitoring, manualRefresh, lastUpdate, statusText, autoStart, setAutoStart, monitorResult, nextRetryAt, refreshPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, retryCardImages } = useMonitoring();
+  const { isMonitoring, startMonitoring, stopMonitoring, manualRefresh, lastUpdate, statusText, autoStart, setAutoStart, monitorResult, nextRetryAt, refreshPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, retryCardImages, isTestInventory, loadTestInventory, clearTestInventory } = useMonitoring();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [scannerStatus, setScannerStatus] = useState('idle'); // 'idle' | 'waiting' | 'active'
@@ -528,6 +528,18 @@ export default function SettingsScreen() {
           <div className="flex items-center gap-2 mb-5">
             <RefreshCw className="text-kronos-accent" size={22} />
             <h2 className="text-xl font-semibold tracking-tight">{tr('settings.inventory_sync', 'Inventory sync')}</h2>
+          </div>
+          <div className="mb-5 p-3 rounded-lg bg-amber-500/[0.07] ring-1 ring-inset ring-amber-500/30 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-kronos-text">{tr('settings.test_inventory', 'Test inventory')}</p>
+              <p className="text-xs text-kronos-dim">{tr('settings.test_inventory_desc', 'Fill the app with a made-up account so you can try Foundry, Mastery helper and the other pages without syncing. Turn it off to go back to your real data.')}</p>
+            </div>
+            <Toggle
+              checked={!!isTestInventory}
+              onChange={async (val) => {
+                await setSetting('test_inventory', val);
+                if (val) loadTestInventory?.(); else clearTestInventory?.();
+              }} />
           </div>
           <div className="mb-5">
             <div>

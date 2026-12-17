@@ -1089,6 +1089,22 @@ function resolveRelicEra(eraName, dict, locale = 'en') {
       }
     }),
 
+    // Prime Resurgence (Varzia's current rotation)
+    primeResurgence: (() => {
+      const t = raw.PrimeVaultTraders?.[0]
+      if (!t) return null
+      const ms = (d) => d?.$date?.$numberLong ? parseInt(d.$date.$numberLong, 10) : (d ? new Date(d).getTime() : 0)
+      return {
+        activationMs: ms(t.Activation),
+        expiryMs: ms(t.Expiry),
+        items: (t.Manifest || []).map((m) => ({
+          uniqueName: m.ItemType,
+          path: m.ItemType?.replace('/StoreItems/', '/'),
+          name: resolveItemName(m.ItemType, mergedDict, uniqueNameToName) || ''
+        }))
+      }
+    })(),
+
     // Baro Ki'Teer (VoidTraders)
     voidTrader: (() => {
       const t = raw.VoidTraders?.[0]

@@ -37,14 +37,14 @@
  * surface scale so panels, cards and accents stay in one family.
  */
 [data-theme='midnight'] {
-  --color-shell: #08090a;
-  --color-bg: #0f1012;
-  --color-panel: #121316;
-  --color-surface: #18191d;
-  --color-surface-hover: #1f2025;
-  --color-border: #26272d;
-  --color-text: #eceef1;
-  --color-text-dim: #8a8f98;
+  --color-shell: #0a0b0d;
+  --color-bg: #121317;
+  --color-panel: #16171b;
+  --color-surface: #1c1d22;
+  --color-surface-hover: #24262c;
+  --color-border: #2e3037;
+  --color-text: #f3f4f6;
+  --color-text-dim: #a6abb5;
   --color-accent: #7c85f5;
   --color-accent-rgb: 124, 133, 245;
   --color-accent-secondary: #5e6ad2;

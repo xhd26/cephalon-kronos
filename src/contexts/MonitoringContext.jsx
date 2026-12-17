@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { parseInventory } from '../lib/inventoryParser'
+import { buildTestInventory } from '../lib/testInventory'
 import { loadLocale } from '../lib/i18n'
 import { buildDropIndex } from '../lib/dropsParser'
 import { parseWorldstate, buildArchimedeaMap } from '../lib/worldstateParser'
@@ -149,6 +150,9 @@ export function MonitoringProvider({ children }) {
   const [inventoryHistory, setInventoryHistory] = useState(null)
   const exportDataRef = useRef(null)
   const [inventoryData, setInventoryData] = useState(undefined)
+  const [isTestInventory, setIsTestInventory] = useState(false)
+  const testInventoryRef = useRef(false)
+  useEffect(() => { testInventoryRef.current = isTestInventory }, [isTestInventory])
   const [isInventoryLoading, setIsInventoryLoading] = useState(false)
   const [historyRange, setHistoryRange] = useState('1d')
   const [historyFilter, setHistoryFilter] = useState('all')
@@ -531,6 +535,25 @@ export function MonitoringProvider({ children }) {
       invoke('relay_event', { event: 'sidebar-data-updated', payload: { ts: tsStr } }).catch(() => { })
     }, 0)
   }, [exportData, dict])
+
+  // Test inventory: a generated account for trying screens without syncing.
+  const loadTestInventory = useCallback(() => {
+    const ed = exportDataRef.current || exportData
+    if (!ed) return false
+    applyRaw(buildTestInventory(ed), Date.now(), ed)
+    setIsTestInventory(true)
+    return true
+  }, [applyRaw, exportData])
+
+  const clearTestInventory = useCallback(async () => {
+    setIsTestInventory(false)
+    try {
+      const result = await invoke('load_cached_inventory')
+      if (result) { applyRaw(result[0], result[1]); return }
+    } catch { /* fall through */ }
+    setInventoryData(null)
+  }, [applyRaw])
+
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
@@ -637,7 +660,14 @@ export function MonitoringProvider({ children }) {
         setStatusText('Loading inventory…')
         const invRes = await Promise.allSettled([invoke('load_cached_inventory')])
 
-        if (invRes[0].status === 'fulfilled' && invRes[0].value) {
+        if (getSetting('test_inventory', false) === true) {
+          const ed = exportDataRef.current
+          if (ed) {
+            applyRaw(buildTestInventory(ed), Date.now(), ed)
+            setIsTestInventory(true)
+            setStatusText('Loaded test inventory')
+          }
+        } else if (invRes[0].status === 'fulfilled' && invRes[0].value) {
           const result = invRes[0].value
           applyRaw(result[0], result[1])
           hasCachedDataRef.current = true
@@ -703,7 +733,8 @@ export function MonitoringProvider({ children }) {
     try {
       const raw = await invoke('call_api_helper')
       if (raw && typeof raw === 'object' && raw.Suits) {
-        applyRaw(raw, Date.now())
+        // While the test inventory is switched on, keep showing it.
+        if (!testInventoryRef.current) applyRaw(raw, Date.now())
         setMonitorResult('success')
         setStatusText('Syncing active')
         return 'success'
@@ -1221,6 +1252,7 @@ export function MonitoringProvider({ children }) {
       exportData, spIncursions, arbys, archonModifiers, arbitrationModifiers,
       dict, suppDict, EC, ERg, EI, nameToImage, uniqueNameToName, ES, ENW, ENWRawRewards, ExportImages, ExportTextIcons, arbyTiers: ARBY_TIERS, dropIndex,
       isMonitoring, monitorResult, autoStart, setAutoStart, lastUpdate, nextRetryAt, rawInventory, inventoryData, isInventoryLoading, worldState, setWorldState, statusText,
+      isTestInventory, loadTestInventory, clearTestInventory,
       masteryProgress, allPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, refreshPrices,
       startMonitoring, stopMonitoring, manualRefresh, callApiHelper,
       cardImagesPath, bountyIconsReady, fixProgress, retryCardImages, notificationHistory,

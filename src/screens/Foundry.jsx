@@ -5,7 +5,8 @@
  * with its components, cost and owned/mastered status.
  */
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { Search, Check, X, Hammer, Timer, ScrollText, Coins, Clock } from 'lucide-react';
+import { Search, Check, X, Hammer, Timer, ScrollText, Coins, Clock, Star, SlidersHorizontal, LayoutGrid, PersonStanding, Crosshair, Target, Sword, Puzzle, Rocket, PawPrint } from 'lucide-react';
+import { getSetting, setSetting } from '../lib/settings';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { useUi } from '../contexts/UiContext';
 import { useMonitoring } from '../contexts/MonitoringContext';
@@ -13,12 +14,22 @@ import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
 import { useTr } from '../components/shell/shellUtils';
 
 export default function Foundry() {
-  const { inventoryData, isInventoryLoading, ExportImages, dropIndex } = useMonitoring();
+  const { inventoryData, isInventoryLoading, ExportImages, dropIndex, worldState } = useMonitoring();
   const { t } = useUi();
   const tr = useTr();
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(24);
-  const [foundryFilters, setFoundryFilters] = useState({ crafting: true, ready: false, owned: false, unmastered: false });
+  const [foundryFilters, setFoundryFilters] = useState({ crafting: true });
+  const [category, setCategory] = useState('all');
+  const [adv, setAdv] = useState({});
+  const [showFilters, setShowFilters] = useState(false);
+  const [favorites, setFavorites] = useState(() => new Set(getSetting('foundry_favorites', []) || []));
+  const toggleFavorite = (id) => setFavorites((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSetting('foundry_favorites', [...next]);
+    return next;
+  });
   const [uiPath, setUiPath] = useState('');
   useEffect(() => { invoke('get_ui_path').then((p) => setUiPath(p)).catch(() => { }); }, []);
 
@@ -42,7 +53,7 @@ export default function Foundry() {
     return inventoryData?.craftable ?? [];
   }, [inventoryData]);
 
-  useEffect(() => { setVisibleCount(24); }, [searchQuery, foundryFilters]);
+  useEffect(() => { setVisibleCount(24); }, [searchQuery, foundryFilters, category, adv]);
 
   // Re-render every second while the Building view is open so countdowns move.
   const [, setTick] = useState(0);
@@ -77,6 +88,60 @@ export default function Foundry() {
     return items;
   }, [craftingItems, searchQuery]);
 
+  // Prime Resurgence: an item counts if Varzia sells it directly, or sells a
+  // relic that drops one of its parts.
+  const resurgence = useMemo(() => {
+    const items = worldState?.primeResurgence?.items ?? [];
+    const norm = (n) => (n || '').toLowerCase().replace(/\b(relic|intact|exceptional|flawless|radiant)\b/g, '').replace(/\s+/g, ' ').trim();
+    return {
+      active: items.length > 0,
+      norm,
+      paths: new Set(items.map((i) => i.path)),
+      names: items.map((i) => (i.name || '').toLowerCase()),
+      relics: new Set(items.filter((i) => /Projections/.test(i.uniqueName || '')).map((i) => norm(i.name)))
+    };
+  }, [worldState]);
+
+  const FILTER_DEFS = useMemo(() => {
+    const yesNo = (fn) => (i, v) => v === 'yes' ? fn(i) : !fn(i);
+    const inResurgence = (item) => {
+      if (!resurgence.active) return false;
+      if (resurgence.paths.has(item.resultType) || resurgence.paths.has(item.uniqueName)) return true;
+      const base = (item.baseName || '').toLowerCase();
+      if (resurgence.names.some((n) => n === base || n.startsWith(base + ' '))) return true;
+      return item.ingredients.some((ing) => {
+        const key = ing.itemType ? ing.itemType.replace('/StoreItems/', '/') : '';
+        return (dropIndex?.[key] ?? []).some((src) => src.type === 'relic' && resurgence.relics.has(resurgence.norm(src.relicName || src.relicManifest)));
+      });
+    };
+    const YN = [['yes', tr('foundry.yes', 'Yes')], ['no', tr('foundry.no', 'No')]];
+    return [
+      { key: 'type', label: tr('foundry.f_type', 'Type'), options: [['prime', tr('foundry.prime', 'Prime')], ['normal', tr('foundry.normal', 'Normal')]], test: (i, v) => v === 'prime' ? i.isPrime : !i.isPrime },
+      { key: 'mastery', label: tr('foundry.f_mastery', 'Mastery'), options: [['mastered', tr('ui.comp.mastered', 'Mastered')], ['unmastered', tr('ui.inventory.unmastered', 'Unmastered')]], test: (i, v) => v === 'mastered' ? i.isMastered : i.hasMastery && !i.isMastered },
+      { key: 'ready', label: tr('foundry.f_ready', 'Ready to build'), options: YN, test: yesNo((i) => i.allIngredientsMet) },
+      { key: 'favorite', label: tr('foundry.f_favorite', 'Favorite'), options: YN, test: yesNo((i) => favorites.has(i.uniqueName)) },
+      { key: 'helminth', label: tr('foundry.f_helminth', 'Fed to Helminth'), options: YN, test: yesNo((i) => i.subsumed) },
+      { key: 'owned', label: tr('foundry.f_owned', 'Owned'), options: YN, test: yesNo((i) => i.fullItemOwned) },
+      { key: 'resurgence', label: tr('foundry.f_resurgence', 'Prime Resurgence'), options: YN, test: yesNo(inResurgence) },
+      { key: 'argon', label: tr('foundry.f_argon', 'Contains Argon Crystals'), options: YN, test: yesNo((i) => i.containsArgon) },
+      { key: 'vaulted', label: tr('foundry.f_vaulted', 'Vaulted'), options: YN, test: yesNo((i) => i.vaulted === true) },
+      { key: 'used', label: tr('foundry.f_used', 'Used for crafting'), options: YN, test: yesNo((i) => i.usedForCrafting) },
+      { key: 'incarnon', label: tr('foundry.f_incarnon', 'Incarnon'), options: YN, test: yesNo((i) => i.incarnon) }
+    ];
+  }, [tr, favorites, resurgence, dropIndex]);
+  const activeFilterCount = Object.values(adv).filter(Boolean).length;
+
+  const CATEGORIES = [
+    { id: 'all', icon: LayoutGrid, label: tr('foundry.cat_all', 'All') },
+    { id: 'warframe', icon: PersonStanding, label: tr('foundry.cat_warframe', 'Warframe') },
+    { id: 'primary', icon: Crosshair, label: tr('foundry.cat_primary', 'Primary') },
+    { id: 'secondary', icon: Target, label: tr('foundry.cat_secondary', 'Secondary') },
+    { id: 'melee', icon: Sword, label: tr('foundry.cat_melee', 'Melee') },
+    { id: 'modular', icon: Puzzle, label: tr('foundry.cat_modular', 'Modular') },
+    { id: 'arch', icon: Rocket, label: tr('foundry.cat_arch', 'Arch') },
+    { id: 'companion', icon: PawPrint, label: tr('foundry.cat_companion', 'Companion') }
+  ];
+
   const filteredCraftable = useMemo(() => {
     let items = craftableItems;
 
@@ -93,19 +158,13 @@ export default function Foundry() {
       items = items.filter((i) => i.bpCount > 0 || i.componentBased);
     }
 
-    // Apply other filters
-    if (foundryFilters.unmastered) {
-      items = items.filter((i) => i.hasMastery && !i.isMastered);
+    if (category !== 'all') items = items.filter((i) => i.category === category);
+    for (const f of FILTER_DEFS) {
+      const v = adv[f.key];
+      if (v) items = items.filter((i) => f.test(i, v));
     }
-    if (foundryFilters.owned) {
-      items = items.filter((i) => !i.fullItemOwned);
-    }
-    if (foundryFilters.ready) {
-      items = items.filter((i) => i.allIngredientsMet);
-    }
-
     return items;
-  }, [craftableItems, searchQuery, foundryFilters]);
+  }, [craftableItems, searchQuery, category, adv, FILTER_DEFS]);
 
 
   const showingCrafting = foundryFilters.crafting;
@@ -119,14 +178,6 @@ export default function Foundry() {
   const NEUTRAL = 'bg-black/20 text-kronos-dim ring-1 ring-inset ring-kronos-border';
   const pill = (tone) => `inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${tone}`;
 
-  const toggleFilter = (key) => setFoundryFilters((prev) => ({ ...prev, [key]: !prev[key] }));
-  const filterChip = (key, label, activeTone = ACTIVE) =>
-    <button
-      key={key}
-      onClick={() => toggleFilter(key)}
-      className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${foundryFilters[key] ? activeTone : IDLE}`}>
-      {foundryFilters[key] && <Check size={12} />}{label}
-    </button>;
 
   const emptyNote = (text) =>
     <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
@@ -168,13 +219,58 @@ export default function Foundry() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
             </div>
+            {!showingCrafting &&
+              <div className="relative">
+                <button
+                  onClick={() => setShowFilters((v) => !v)}
+                  className={`h-10 px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 ring-1 ring-inset transition-colors ${activeFilterCount > 0 || showFilters ? ACTIVE : 'bg-black/20 ring-kronos-border text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
+                  <SlidersHorizontal size={15} />{tr('foundry.filters', 'Filters')}
+                  {activeFilterCount > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-kronos-accent text-kronos-bg text-[11px] font-semibold flex items-center justify-center">{activeFilterCount}</span>}
+                </button>
+                {showFilters &&
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowFilters(false)} />
+                    <div className="absolute right-0 top-full mt-2 z-50 w-[380px] rounded-xl bg-kronos-surface ring-1 ring-kronos-border shadow-[0_12px_40px_rgba(0,0,0,0.6)] p-3">
+                      <div className="flex items-center justify-between mb-2 px-1">
+                        <span className="text-[14px] font-semibold text-kronos-text">{tr('foundry.filters', 'Filters')}</span>
+                        <button onClick={() => setAdv({})} disabled={activeFilterCount === 0} className="text-xs text-kronos-dim hover:text-kronos-text disabled:opacity-40">{tr('foundry.reset', 'Reset')}</button>
+                      </div>
+                      <div className="space-y-1">
+                        {FILTER_DEFS.map((f) =>
+                          <div key={f.key} className="flex items-center gap-3 px-1 py-1">
+                            <span className="flex-1 min-w-0 text-[13px] text-kronos-dim truncate">{f.label}</span>
+                            <div className="flex items-center gap-0.5 p-0.5 bg-black/25 rounded-md ring-1 ring-inset ring-kronos-border">
+                              {[[null, tr('foundry.any', 'Any')], ...f.options].map(([val, lbl]) =>
+                                <button
+                                  key={String(val)}
+                                  onClick={() => setAdv((prev) => ({ ...prev, [f.key]: val }))}
+                                  className={`h-6 px-2.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${(adv[f.key] ?? null) === val ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text'}`}>
+                                  {lbl}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      {!resurgence.active &&
+                        <p className="mt-2 px-1 text-[11px] text-kronos-dim/70">{tr('foundry.resurgence_unknown', "Prime Resurgence needs the world state; it shows nothing until that has loaded.")}</p>
+                      }
+                    </div>
+                  </>
+                }
+              </div>
+            }
           </div>
           {!showingCrafting &&
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-kronos-dim mr-1">{tr('foundry.show_only', 'Show only')}</span>
-              {filterChip('ready', tr('foundry.filter_ready', 'Ready to build'), GOOD)}
-              {filterChip('owned', tr('foundry.filter_unowned', 'Not owned'))}
-              {filterChip('unmastered', t('ui.inventory.unmastered'))}
+            <div className="flex flex-wrap items-center gap-1">
+              {CATEGORIES.map((c) =>
+                <button
+                  key={c.id}
+                  onClick={() => setCategory(c.id)}
+                  className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-all flex items-center gap-2 ${category === c.id ? ACTIVE : IDLE}`}>
+                  <c.icon size={15} />{c.label}
+                </button>
+              )}
             </div>
           }
     </div>;
@@ -189,7 +285,7 @@ export default function Foundry() {
         </div> : null}
       headerPanel={headerPanel}>
       <div className="flex flex-col flex-1 min-h-0">
-          {isInventoryLoading || inventoryData === undefined ?
+          {inventoryData === undefined || (isInventoryLoading && !inventoryData) ?
             <MonitorState isLoading className="py-20" /> :
             inventoryData === null ?
               <MonitorState className="py-20" /> :
@@ -247,7 +343,15 @@ export default function Foundry() {
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex justify-between items-start gap-2">
-                                  <p className="text-[15px] font-semibold text-kronos-text leading-snug">{item.baseName}</p>
+                                  <div className="flex items-start gap-1.5 min-w-0">
+                                    <button
+                                      onClick={() => toggleFavorite(item.uniqueName)}
+                                      title={tr('foundry.f_favorite', 'Favorite')}
+                                      className={`mt-0.5 flex-shrink-0 transition-colors ${favorites.has(item.uniqueName) ? 'text-yellow-400' : 'text-kronos-dim/50 hover:text-kronos-text'}`}>
+                                      <Star size={15} fill={favorites.has(item.uniqueName) ? 'currentColor' : 'none'} />
+                                    </button>
+                                    <p className="text-[15px] font-semibold text-kronos-text leading-snug">{item.baseName}</p>
+                                  </div>
                                   {canBuild &&
                                     <span className={`shrink-0 ${pill(GOOD)}`}><Check size={12} />{t('ui.inventory.ready')}</span>
                                   }
@@ -263,6 +367,10 @@ export default function Foundry() {
                                   </div>
                                 }
                                 <div className="flex flex-wrap gap-1.5 mt-2.5">
+                                  {item.masteryReq > 0 && <span className={pill(NEUTRAL)}>MR {item.masteryReq}</span>}
+                                  {item.vaulted === true && <span className={pill('bg-amber-500/15 text-amber-300 ring-1 ring-inset ring-amber-500/40')}>{tr('foundry.f_vaulted', 'Vaulted')}</span>}
+                                  {item.incarnon && <span className={pill(MASTERED)}>{tr('foundry.f_incarnon', 'Incarnon')}</span>}
+                                  {item.subsumed && <span className={pill(GOOD)}>{tr('foundry.subsumed', 'Subsumed')}</span>}
                                   <span className={pill(item.bpCount > 0 ? GOOD : BAD)}>{t('inventory.blueprint')} {item.bpCount}</span>
                                   <span className={pill(item.fullItemOwned ? INFO : NEUTRAL)}>{t('inventory.crafted')} {item.ownedCount || 0}</span>
                                   {item.hasMastery &&

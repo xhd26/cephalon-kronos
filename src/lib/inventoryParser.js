@@ -2622,6 +2622,42 @@ export function parseInventory(raw, exports, dict, locale = 'en', i18nData = nul
         }
       });
 
+      // ── Foundry filter helpers ──
+      // Every item type used as an ingredient somewhere ("used for crafting").
+      const ingredientTypes = new Set();
+      for (const rec of Object.values(ERecipe ?? {})) {
+        for (const ing of rec?.ingredients ?? []) if (ing?.ItemType) ingredientTypes.add(ing.ItemType);
+      }
+      // Weapons that can take an Incarnon Genesis, keyed by base weapon name.
+      const incarnonBases = new Set(['felarx', 'innodem', 'laetum', 'phenmor', 'praedos']);
+      for (const [k, v] of Object.entries(dict ?? {})) {
+        if (typeof v === 'string' && k.endsWith('IncarnonUnlockerName')) {
+          incarnonBases.add(v.replace(/\s*Incarnon Genesis\s*$/i, '').trim().toLowerCase());
+        }
+      }
+      const weaponBase = (n) => (n || '').toLowerCase()
+        .replace(/^(mk1-|prisma |mara |dex |kuva |tenet |coda |vaykor |rakta |secura |sancti |telos |synoid )/, '')
+        .replace(/ (prime|vandal|wraith)$/, '').trim();
+      const craftCategory = (rt, bp) => {
+        const p = `${rt} ${bp}`;
+        if (/SolarisUnited|Ostron\/Melee|InfKitGun|OperatorAmplifiers|Hoverboard|MoaPetParts|ZanukaPetParts|PetParts/i.test(p)) return 'modular';
+        const wf = EWf?.[rt];
+        if (wf) return wf.productCategory === 'Suits' ? 'warframe' : 'arch';
+        const w = EW?.[rt];
+        if (w) {
+          const pc = w.productCategory;
+          if (pc === 'LongGuns') return 'primary';
+          if (pc === 'Pistols') return 'secondary';
+          if (pc === 'Melee') return 'melee';
+          if (pc === 'SpaceGuns' || pc === 'SpaceMelee') return 'arch';
+          if (pc === 'SentinelWeapons') return 'companion';
+          if (pc === 'OperatorAmps') return 'modular';
+          return 'other';
+        }
+        if (ES?.[rt]) return 'companion';
+        return 'other';
+      };
+
       // Mastered items set
       const masteredSet = new Set(
         all.filter(i => i.mastered).map(i => i.name)
@@ -2760,7 +2796,15 @@ export function parseInventory(raw, exports, dict, locale = 'en', i18nData = nul
           isMastered,
           hasMastery,
           uniqueName: bpKey,
-          resultType: recipe.resultType
+          resultType: recipe.resultType,
+          category: craftCategory(recipe.resultType, bpKey),
+          isPrime: /\bPrime\b/.test(baseName),
+          vaulted: primeSets?.[baseName]?.vaulted ?? null,
+          usedForCrafting: ingredientTypes.has(recipe.resultType),
+          subsumed: subsumedSet.has(recipe.resultType),
+          incarnon: !!(EW?.[recipe.resultType]) && incarnonBases.has(weaponBase(baseName)),
+          containsArgon: ingredients.some((ing) => /ArgonCrystal/i.test(ing.itemType || '')),
+          masteryReq: (EW?.[recipe.resultType] ?? EWf?.[recipe.resultType] ?? ES?.[recipe.resultType])?.masteryReq ?? null
         });
       });
 

@@ -1,7 +1,8 @@
 // UI primitives and shared components
 import { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertCircle, RefreshCw } from 'lucide-react';
+import { X, AlertCircle, RefreshCw, Minus, Plus } from 'lucide-react';
+import { getSetting, setSetting } from '../lib/settings';
 import { useUi } from '../contexts/UiContext';
 import { resolveGameTerm } from '../lib/gameTerm';
 
@@ -228,9 +229,45 @@ export function EmptyState({ icon: Icon, title, description }) {
 // Card Header Component
 // Renders the standard icon + title row at the top of a Card.
 // Pass `action` to render an optional right-side element (button, badge, etc.)
-export function CardHeader({ icon: Icon, imageSrc, title, action }) {
+// Per-card size control (−, %, +). Scales the surrounding card with CSS zoom
+// and remembers the size per card title. Clicking the % resets to 100%.
+const CARD_SCALES = [0.75, 0.85, 1, 1.15, 1.3, 1.5];
+function CardSizeControl({ scaleKey }) {
+  const ref = useRef(null);
+  const settingKey = `card_scale.${scaleKey}`;
+  const [scale, setScale] = useState(() => {
+    const v = Number(getSetting(settingKey, 1));
+    return CARD_SCALES.includes(v) ? v : 1;
+  });
+  useEffect(() => {
+    const card = ref.current?.closest('.glass-panel');
+    if (card) card.style.zoom = scale === 1 ? '' : String(scale);
+  }, [scale]);
+  const step = (dir) => {
+    const i = CARD_SCALES.indexOf(scale);
+    const next = CARD_SCALES[Math.max(0, Math.min(CARD_SCALES.length - 1, i + dir))];
+    setScale(next);
+    setSetting(settingKey, next).catch?.(() => {});
+  };
+  const reset = () => { setScale(1); setSetting(settingKey, 1).catch?.(() => {}); };
+  const btn = 'w-6 h-6 flex items-center justify-center rounded-md text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover disabled:opacity-30 disabled:pointer-events-none transition-colors';
   return (
-    <div className={`flex items-center ${action ? 'justify-between' : 'gap-2'} mb-2`}>
+    <div ref={ref} className="flex items-center gap-0.5 p-0.5 rounded-lg bg-black/20 ring-1 ring-inset ring-kronos-border">
+      <button className={btn} onClick={() => step(-1)} disabled={scale === CARD_SCALES[0]} title="Smaller"><Minus size={13} /></button>
+      <button
+        onClick={reset}
+        title="Reset size"
+        className={`min-w-[40px] h-6 px-1 rounded-md text-[11px] font-medium tabular-nums transition-colors ${scale === 1 ? 'text-kronos-dim' : 'text-kronos-accent hover:bg-kronos-surface-hover'}`}>
+        {Math.round(scale * 100)}%
+      </button>
+      <button className={btn} onClick={() => step(1)} disabled={scale === CARD_SCALES[CARD_SCALES.length - 1]} title="Bigger"><Plus size={13} /></button>
+    </div>
+  );
+}
+
+export function CardHeader({ icon: Icon, imageSrc, title, action, scalable = true, scaleKey }) {
+  return (
+    <div className="flex items-center justify-between gap-2 mb-2">
       <div className="flex items-center gap-2">
         {imageSrc ?
         <img src={imageSrc} className="w-5 h-5 object-contain flex-shrink-0" alt="" /> :
@@ -239,7 +276,12 @@ export function CardHeader({ icon: Icon, imageSrc, title, action }) {
         null}
         <p className="font-bold text-sm uppercase">{title}</p>
       </div>
-      {action && <div className="flex-shrink-0">{action}</div>}
+      {(action || scalable) &&
+        <div className="flex-shrink-0 flex items-center gap-2">
+          {action}
+          {scalable && <CardSizeControl scaleKey={scaleKey || (typeof title === 'string' ? title : 'card')} />}
+        </div>
+      }
     </div>);
 
 }

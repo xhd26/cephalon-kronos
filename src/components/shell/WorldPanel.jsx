@@ -6,7 +6,7 @@
 // Data comes from the shared MonitoringContext worldstate; nothing is fetched here.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Globe2, RotateCcw } from 'lucide-react';
+import { Globe2, RotateCcw, PanelRightClose } from 'lucide-react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useUi } from '../../contexts/UiContext';
 import { useMonitoring } from '../../contexts/MonitoringContext';
@@ -125,7 +125,7 @@ function TabPill({ active, onClick, icon, children }) {
   );
 }
 
-export default function WorldPanel({ iconsPath }) {
+export default function WorldPanel({ iconsPath, onClose }) {
   const { t, locale } = useUi();
   const tr = useTr();
   const { worldState: ws, arbys, ERg, dict, arbyTiers } = useMonitoring();
@@ -197,6 +197,15 @@ export default function WorldPanel({ iconsPath }) {
           icon={icon('VoidTearIcon') ? <img src={icon('VoidTearIcon')} alt="" className="w-4 h-4 object-contain" /> : null}>
           {tr('shell.tab_fissures', 'Fissures')}
         </TabPill>
+        {onClose &&
+          <button
+            onClick={onClose}
+            title={tr('shell.hide_world_panel', 'Hide timers')}
+            aria-label={tr('shell.hide_world_panel', 'Hide timers')}
+            className="w-9 flex-shrink-0 flex items-center justify-center rounded-lg text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover transition-colors">
+            <PanelRightClose size={17} />
+          </button>
+        }
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar px-2 pb-2">
