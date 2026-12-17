@@ -2,7 +2,7 @@
 // update notice and the world-panel toggle on the right. It sits on the shell
 // background, above the floating panels.
 
-import { PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Download } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Download, Monitor } from 'lucide-react';
 import { useUi } from '../../contexts/UiContext';
 import { useTr } from './shellUtils';
 
@@ -29,7 +29,7 @@ function Status({ dotClass, label, title }) {
 
 export default function TopBar({
   uiIcon, monitorResult, scannerStatus, updateAvailable,
-  onOpenSettings, worldPanelOpen, onToggleWorldPanel, navOpen, onToggleNav,
+  onOpenSettings, worldPanelOpen, onToggleWorldPanel, navOpen, onToggleNav, onFitScreen,
 }) {
   const { t } = useUi();
   const tr = useTr();
@@ -54,6 +54,15 @@ export default function TopBar({
             ${navOpen ? 'text-kronos-text bg-kronos-surface-hover' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
           {navOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
         </button>
+        {onFitScreen &&
+          <button
+            onClick={onFitScreen}
+            title={tr('shell.fit_screen', 'Fit to this screen')}
+            aria-label={tr('shell.fit_screen', 'Fit to this screen')}
+            className="-ml-1.5 h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-lg text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover transition-colors">
+            <Monitor size={17} />
+          </button>
+        }
         <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center">
           {uiIcon('IconKronos.png') && <img src={uiIcon('IconKronos.png')} alt="" className="w-full h-full object-contain" />}
         </div>

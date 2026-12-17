@@ -29,6 +29,24 @@ export const THEMES = [
   { id: 'pom2', name: 'POM-2' },
   { id: 'stalker', name: 'Stalker' },
   { id: 'harrier', name: 'Harrier' },
+  // App themes: palettes inspired by popular apps (see index.css)
+  { id: 'app-claude', name: 'Claude', group: 'apps', accent: '#d97757' },
+  { id: 'app-chatgpt', name: 'ChatGPT', group: 'apps', accent: '#10a37f' },
+  { id: 'app-gemini', name: 'Gemini', group: 'apps', accent: '#8ab4f8' },
+  { id: 'app-netflix', name: 'Netflix', group: 'apps', accent: '#e50914' },
+  { id: 'app-amazon', name: 'Amazon', group: 'apps', accent: '#ff9900' },
+  { id: 'app-whatsapp', name: 'WhatsApp', group: 'apps', accent: '#00a884' },
+  { id: 'app-snapchat', name: 'Snapchat', group: 'apps', accent: '#fffc00' },
+  { id: 'app-instagram', name: 'Instagram', group: 'apps', accent: '#e1306c' },
+  { id: 'app-youtube', name: 'YouTube', group: 'apps', accent: '#ff0033' },
+  { id: 'app-spotify', name: 'Spotify', group: 'apps', accent: '#1ed760' },
+  { id: 'app-discord', name: 'Discord', group: 'apps', accent: '#5865f2' },
+  { id: 'app-x', name: 'X', group: 'apps', accent: '#1d9bf0' },
+  { id: 'app-tiktok', name: 'TikTok', group: 'apps', accent: '#fe2c55' },
+  { id: 'app-twitch', name: 'Twitch', group: 'apps', accent: '#9146ff' },
+  { id: 'app-steam', name: 'Steam', group: 'apps', accent: '#66c0f4' },
+  { id: 'app-telegram', name: 'Telegram', group: 'apps', accent: '#5eb5f7' },
+  { id: 'app-reddit', name: 'Reddit', group: 'apps', accent: '#ff4500' },
 ]
 
 export function ThemeProvider({ children }) {

@@ -870,6 +870,24 @@ fn compute_group_totals(inv: &Value) -> Value {
     })
 }
 
+/// Re-cache which monitor the main window is on. Called by the UI after the
+/// window moves to another monitor, so notifications and other pop-ups that
+/// fall back to "the main window's monitor" follow it.
+#[tauri::command]
+fn refresh_main_monitor(window: tauri::WebviewWindow) -> Result<(), String> {
+    let monitor = window.current_monitor().map_err(|e| e.to_string())?;
+    if let Some(monitor) = monitor {
+        let ah = window.app_handle();
+        if let Some(state) = ah.try_state::<crate::AppState>() {
+            let pos = monitor.position();
+            let size = monitor.size();
+            elog!("[MONITOR-CACHE] main window moved to monitor {}x{}+{}+{}", size.width, size.height, pos.x, pos.y);
+            *state.main_window_monitor.lock() = Some(monitor);
+        }
+    }
+    Ok(())
+}
+
 /// Scan Warframe process memory for the auth token, then fetch inventory from
 /// mobile.warframe.com.
 #[tauri::command]
@@ -3927,6 +3945,7 @@ fn reflow_wiki_tab(webview: tauri::Webview, label: String, x: f64, y: f64, width
             // --- data ---
             load_cached_inventory,
             call_api_helper,
+            refresh_main_monitor,
             diff_and_save_inventory,
             load_inventory_history,
             check_exports,

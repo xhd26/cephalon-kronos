@@ -8,7 +8,9 @@
 import { useState, useCallback, useMemo, useEffect, Fragment } from 'react';
 import { useUi } from '../contexts/UiContext'
 import { resolveGameTerm } from '../lib/gameTerm'
-import { Search, Filter, ArrowUpDown, ArrowUp, ArrowDown, Check, Box, Zap, Gem, X, Layers, Eye } from 'lucide-react';
+import { Search, Filter, ArrowUpDown, ArrowUp, ArrowDown, Check, Box, Zap, Gem, X, Layers, Eye, LayoutGrid, Boxes, PersonStanding, Crosshair, PawPrint, Sword, Rocket, Car, Sparkles, Shapes, SlidersHorizontal, CheckCircle2, Archive, Dna, Hammer } from 'lucide-react';
+import { maskStyle } from '../components/shell/shellUtils';
+import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
 import { PageLayout, Card, Input, Button, Tabs, MonitorState, Tooltip } from '../components/UI';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -17,6 +19,7 @@ import ItemDetailPanel from '../components/ItemDetailPanel';
 
 
 const ITEMS_PER_PAGE = 48;
+const NOT_GEAR = new Set(['rivens', 'Arcanes', 'arcanes', 'resources', 'resources_enemy', 'prime_parts', 'consumables', 'mods', 'gear', 'keys', 'misc', 'ayatan', 'relics', 'intrinsics']);
 
 const modBgMap = {
   'Normal Common': 'BronzeBackground.png',
@@ -77,8 +80,10 @@ const modFrameBotMap = {
 
 export default function Inventory({ initialTab = 'all' } = {}) {
   const { t, locale } = useUi()
+  const tl = (key, fallback) => { const v = t(key); return v === key ? fallback : v; };
   const INVENTORY_TABS = [
     { id: 'all', label: t('ui.inventory.tab_all') },
+    { id: 'prime_parts', label: tl('ui.inventory.tab_sets', 'Sets') },
     { id: 'warframes', label: t('ui.inventory.tab_warframes') },
     { id: 'weapons', label: t('ui.inventory.tab_weapons') },
     { id: 'companions', label: t('ui.inventory.tab_companions') },
@@ -86,8 +91,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     { id: 'archweapons', label: t('ui.inventory.tab_archweapons') },
     { id: 'vehicles', label: t('ui.inventory.tab_vehicles') },
     { id: 'amps', label: t('ui.inventory.tab_amps') },
-    { id: 'resources', label: t('ui.inventory.tab_resources') },
-    { id: 'prime_parts', label: t('ui.inventory.tab_prime_parts') },
+    { id: 'arcanes', label: tl('ui.inventory.tab_arcanes', 'Arcanes') },
+    { id: 'resources', label: tl('ui.inventory.tab_misc', 'Misc') },
     { id: 'ayatan', label: t('ui.inventory.tab_ayatan') }];
 
 
@@ -103,6 +108,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     mods: ['owned'],
     prime_parts: ['owned', 'mastered', 'vaulted'],
     resources: ['owned'],
+    arcanes: ['owned'],
     ayatan: ['socketed']
   };
 
@@ -135,6 +141,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     mods: [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }, { id: 'rank', label: t('ui.inventory.sort_rank') }],
     prime_parts: [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'completion', label: t('ui.inventory.sort_completion') }, { id: 'value', label: t('ui.inventory.sort_value') }],
     resources: [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }],
+    arcanes: [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }, { id: 'rank', label: t('ui.inventory.sort_rank') }],
     ayatan: [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }]
   };
   const { inventoryData, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress, dropIndex, ExportImages, exportData, cardImagesPath, ExportTextIcons } = useMonitoring();
@@ -148,6 +155,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
   const [primeViewMode, setPrimeViewMode] = useState('sets');
   const [valueMetric, setValueMetric] = useState('plat');
   const [selectedItem, setSelectedItem] = useState(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const cardSize = useGridSize('grid_size_v2.inventory');
   const [framesPath, setFramesPath] = useState('');
   const [uiPath, setUiPath] = useState('');
   const [iconsPath, setIconsPath] = useState('');
@@ -324,7 +333,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
 
       return items;
     }
-    if (activeTab === 'all') return (inventoryData.all ?? []).filter((i) => i.category !== 'rivens' && i.category !== 'Arcanes');
+    // All = actual gear only: no resources, prime parts, arcanes, mods, rivens or consumables.
+    if (activeTab === 'all') return (inventoryData.all ?? []).filter((i) => !NOT_GEAR.has(i.category));
     return inventoryData[activeTab] ?? [];
   }, [inventoryData, activeTab, uiPath, primePrices, primeViewMode, ducatsFor]);
 
@@ -443,148 +453,293 @@ export default function Inventory({ initialTab = 'all' } = {}) {
 
   const tabLabel = INVENTORY_TABS.find((t) => t.id === activeTab)?.label ?? activeTab;
 
+  const ACTIVE = 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50';
+  const IDLE = 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover';
+  const filterKeys = FILTER_CONFIG[activeTab] ?? [];
+  const activeFilterCount = filterKeys.filter((f) => currentFilters[f] !== undefined).length;
+  const TAB_ICONS = {
+    all: LayoutGrid, prime_parts: Boxes, warframes: PersonStanding, weapons: Crosshair, companions: PawPrint,
+    companion_weapons: Sword, archweapons: Rocket, vehicles: Car, amps: Zap, arcanes: Sparkles, resources: Gem, ayatan: Shapes
+  };
+  const changeTab = (id) => { setActiveTab(id); setCurrentFilters({}); setSortCriteria('name'); setSortDirection('asc'); setShowFilters(false); };
+  const sources = (un, name) => {
+    const norm = un ? un.replace('/StoreItems/', '/') : '';
+    const raw = dropIndex?.[norm] || dropIndex?.['display:' + (name || '').toLowerCase().trim()] || [];
+    const seen = new Set();
+    return raw.filter((s) => {
+      const k = s.type + ':' + (s.relicName || s.relicManifest || s.nodeName || s.enemyName || s.bountyLevel || s.syndicateName || s.sourceName || '') + (s.rotation || '');
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 8);
+  };
+  const sourceLine = (s) =>
+    s.type === 'relic' ? `${s.relicName || s.relicManifest}${s.rarity ? ` (${s.rarity.charAt(0) + s.rarity.slice(1).toLowerCase()})` : ''}` :
+      s.type === 'mission' ? `${s.nodeName}${s.rotation ? ` · Rot ${s.rotation}` : ''}` :
+        s.type === 'enemy' ? s.enemyName :
+          s.type === 'bounty' ? `${s.bountyLevel}${s.rotation ? ` · Rot ${s.rotation}` : ''}` :
+            (s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type);
+  const SourcesTip = ({ list, children }) => list.length === 0 ? children :
+    <Tooltip
+      position="top"
+      content={
+        <div className="max-w-[260px] space-y-0.5">
+          <p className="text-[10px] font-semibold text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
+          {list.map((s, i) =>
+            <p key={i} className="text-[11px] text-kronos-text leading-tight">
+              {sourceLine(s)}{typeof s.chance === 'number' ? <span className="text-kronos-dim ml-1">{(s.chance * 100).toFixed(1)}%</span> : null}
+            </p>
+          )}
+        </div>
+      }>
+      {children}
+    </Tooltip>;
+  const priceChip = (plat, ducats) => (plat > 0 || ducats > 0) &&
+    <span className="flex items-center gap-2 text-[13px] font-semibold tabular-nums">
+      {plat > 0 && <span className="flex items-center gap-1 text-kronos-text">{plat}<img src={iconSrc('Platinum') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
+      {ducats > 0 && <span className="flex items-center gap-1 text-amber-300">{ducats}<img src={iconSrc('Ducats') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
+    </span>;
+  const masteryBadge = (mastered) =>
+    <span
+      title={mastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}
+      className={`w-6 h-6 rounded-full flex items-center justify-center ring-1 ring-inset flex-shrink-0
+        ${mastered ? 'bg-amber-400/20 ring-amber-300/60 shadow-[0_0_10px_rgba(251,191,36,0.25)]' : 'bg-black/20 ring-white/10'}`}>
+      {uiPath ?
+        <span className="w-4 h-4" style={maskStyle(convertFileSrc(`${uiPath}/IconMastery.png`), mastered ? '#fcd34d' : 'rgba(255,255,255,0.28)')} /> :
+        <span className={`w-2 h-2 rounded-full ${mastered ? 'bg-amber-300' : 'bg-white/25'}`} />}
+    </span>;
+
   const renderHeaderPanel = () =>
     <div className="flex flex-col gap-3">
-      {/* Category Tabs */}
-      <Tabs tabs={INVENTORY_TABS.map((t) => {
-        const iconMap = { all: 'All', warframes: 'Warframe', weapons: 'Primary', companions: 'Companion', companion_weapons: 'Sentinels', archweapons: 'Archgun', vehicles: 'Vehicles', amps: 'Amps', resources: 'Resources', prime_parts: 'PrimeParts', ayatan: 'Ayatan' };
-        const iconName = iconMap[t.id] || t.id;
-        return { ...t, icon: iconsPath ? convertFileSrc(`${iconsPath}/Categories/${iconName}.png`) : null };
-      })} activeTab={activeTab} onChange={(id) => { setActiveTab(id); setCurrentFilters({}); setSortCriteria('name'); setSortDirection('asc'); }} />
-      <div className="flex items-center gap-2 flex-wrap">
-        {/* Search Bar */}
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px] group">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-kronos-dim group-focus-within:text-kronos-accent transition-colors" size={16} />
           <Input
             placeholder={t('inventory.search_placeholder', { tab: tabLabel })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-11 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
-
+            className="pl-10 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
         </div>
 
-        {/* Filter Tags In-line */}
-        {(FILTER_CONFIG[activeTab] ?? []).length > 0 &&
-          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
-            <Filter size={14} className="text-kronos-dim mx-1" />
-            <div className="flex gap-1">
-              {(FILTER_CONFIG[activeTab] ?? []).map((f) => {
-                const state = currentFilters[f];
-                const isTriple = TRIPLE_FILTERS.has(f);
-                const label = state === 'no' ? NEG_LABELS[f] ?? t(`ui.inventory.filter_${f}`) : t(`ui.inventory.filter_${f}`);
-                return (
-                  <button
-                    key={f}
-                    onClick={() => {
-                      setCurrentFilters((prev) => {
-                        if (prev[f] === undefined) return { ...prev, [f]: 'yes' };
-                        if (prev[f] === 'yes' && isTriple) return { ...prev, [f]: 'no' };
-                        const { [f]: _, ...rest } = prev;
-                        return rest;
-                      });
-                    }}
-                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap ${state === 'yes' ?
-                      'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' :
-                      state === 'no' ?
-                        'bg-red-500/15 text-red-300 ring-1 ring-inset ring-red-500/40' :
-                        'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`
-                    }>
-
-                    {label}
-                  </button>);
-
-              })}
-            </div>
-          </div>
-        }
-
-        {/* Sort Controls In-line */}
-        <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
-          <ArrowUpDown size={12} className="text-kronos-accent mx-1" />
-          <div className="flex gap-1">
-            {(sortOptions ?? []).map((c) => {
-              const isActive = sortCriteria === c.id;
-              if (c.id === 'value') {
-                const valueActive = sortCriteria === 'value';
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => {
-                      if (!valueActive) {
-                        setSortCriteria('value');
-                        setValueMetric('plat');
-                        setSortDirection('asc');
-                        return;
-                      }
-                      // cycle: plat asc -> plat desc -> ducat asc -> ducat desc -> ducat/plat asc -> ducat/plat desc -> plat asc ...
-                      if (valueMetric === 'plat' && sortDirection === 'asc') setSortDirection('desc');
-                      else if (valueMetric === 'plat' && sortDirection === 'desc') { setValueMetric('ducat'); setSortDirection('asc'); }
-                      else if (valueMetric === 'ducat' && sortDirection === 'asc') setSortDirection('desc');
-                      else if (valueMetric === 'ducat' && sortDirection === 'desc') { setValueMetric('ducat_plat'); setSortDirection('asc'); }
-                      else if (valueMetric === 'ducat_plat' && sortDirection === 'asc') setSortDirection('desc');
-                      else { setValueMetric('plat'); setSortDirection('asc'); }
-                    }}
-                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${valueActive ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
-
-                    {valueActive ? (valueMetric === 'plat' ? t('ui.inventory.sort_plat') : valueMetric === 'ducat' ? t('ui.inventory.sort_ducat') : t('ui.inventory.sort_ducat_plat')) : c.label}
-                    {valueActive && valueMetric === 'ducat_plat' ? (
-                      <>
-                        <img src={iconSrc('Ducats') ?? ''} className="w-3 h-3 object-contain" alt="" />
-                        <span className="text-[8px]">/</span>
-                        <img src={iconSrc('Platinum') ?? ''} className="w-3 h-3 object-contain" alt="" />
-                      </>
-                    ) : valueActive && (
-                      <img src={iconSrc(valueMetric === 'plat' ? 'Platinum' : 'Ducats') ?? ''} className="w-3 h-3 object-contain" alt="" />
-                    )}
-                    {valueActive && (sortDirection === 'desc'
-                      ? <ArrowDown size={10} />
-                      : <ArrowUp size={10} />
-                    )}
-                  </button>);
-              }
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    if (isActive) {
-                      setSortDirection((prev) => prev === 'desc' ? 'asc' : 'desc');
-                    } else {
-                      setSortCriteria(c.id);
-                      setSortDirection('asc');
-                    }
-                  }}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${isActive ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
-
-                  {c.label}
-                </button>);
-
-            })}
-          </div>
-        </div>
-
-        {/* Prime parts view toggle: sets vs individual parts */}
         {activeTab === 'prime_parts' &&
-          <div className="flex items-center gap-1.5 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10 px-2">
-            <Eye size={14} className="text-kronos-dim mx-1" />
-            <button
-              onClick={() => switchPrimeView(primeViewMode === 'sets' ? 'parts' : 'sets')}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap ${primeViewMode === 'parts' ? 'bg-kronos-accent/25 text-kronos-text ring-1 ring-inset ring-kronos-accent/50' : 'text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
-
-              {primeViewMode === 'sets' ? t('ui.inventory.view_sets') : t('ui.inventory.view_parts')}
-            </button>
+          <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10">
+            <button onClick={() => switchPrimeView('sets')} className={`h-full px-3 rounded-md text-[13px] font-medium transition-all ${primeViewMode === 'sets' ? ACTIVE : IDLE}`}>{t('ui.inventory.view_sets')}</button>
+            <button onClick={() => switchPrimeView('parts')} className={`h-full px-3 rounded-md text-[13px] font-medium transition-all ${primeViewMode === 'parts' ? ACTIVE : IDLE}`}>{t('ui.inventory.view_parts')}</button>
           </div>
         }
 
+        {/* Sort */}
+        <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10">
+          <ArrowUpDown size={13} className="text-kronos-dim mx-1.5" />
+          {(sortOptions ?? []).map((c) => {
+            const isActive = sortCriteria === c.id;
+            const onClick = () => {
+              if (c.id === 'value' && isActive) {
+                if (valueMetric === 'plat' && sortDirection === 'asc') setSortDirection('desc');
+                else if (valueMetric === 'plat') { setValueMetric('ducat'); setSortDirection('asc'); }
+                else if (valueMetric === 'ducat' && sortDirection === 'asc') setSortDirection('desc');
+                else { setValueMetric('plat'); setSortDirection('asc'); }
+                return;
+              }
+              if (isActive) setSortDirection((p) => (p === 'desc' ? 'asc' : 'desc'));
+              else { setSortCriteria(c.id); setSortDirection(c.id === 'name' ? 'asc' : 'desc'); if (c.id === 'value') setValueMetric('plat'); }
+            };
+            return (
+              <button key={c.id} onClick={onClick} className={`h-full px-2.5 rounded-md text-[13px] font-medium transition-all flex items-center gap-1 ${isActive ? ACTIVE : IDLE}`}>
+                {c.id === 'value' && isActive ? (valueMetric === 'ducat' ? t('ui.inventory.sort_ducat') : t('ui.inventory.sort_plat')) : c.label}
+                {isActive && (sortDirection === 'desc' ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+              </button>
+            );
+          })}
+        </div>
+
+        <GridSizeControl size={cardSize} />
+
+        {filterKeys.length > 0 &&
+          <div className="relative">
+            <button
+              onClick={() => setShowFilters((v) => !v)}
+              className={`h-10 px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 ring-1 ring-inset transition-colors ${activeFilterCount > 0 || showFilters ? ACTIVE : 'bg-black/20 ring-kronos-border text-kronos-dim hover:text-kronos-text hover:bg-kronos-surface-hover'}`}>
+              <SlidersHorizontal size={15} />{t('foundry.filters', 'Filters')}
+              {activeFilterCount > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-kronos-accent text-kronos-bg text-[11px] font-semibold flex items-center justify-center">{activeFilterCount}</span>}
+            </button>
+            {showFilters &&
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowFilters(false)} />
+                <div className="absolute right-0 top-full mt-2 z-50 w-[340px] rounded-xl bg-kronos-surface ring-1 ring-kronos-border shadow-[0_12px_40px_rgba(0,0,0,0.6)] p-3">
+                  <div className="flex items-center justify-between mb-2 px-1">
+                    <span className="text-[14px] font-semibold text-kronos-text">{t('foundry.filters', 'Filters')}</span>
+                    <button onClick={() => setCurrentFilters({})} disabled={activeFilterCount === 0} className="text-xs text-kronos-dim hover:text-kronos-text disabled:opacity-40">{t('foundry.reset', 'Reset')}</button>
+                  </div>
+                  <div className="space-y-1">
+                    {filterKeys.map((f) =>
+                      <div key={f} className="flex items-center gap-3 px-1 py-1">
+                        <span className="flex-1 min-w-0 text-[13px] text-kronos-dim truncate">{t(`ui.inventory.filter_${f}`) === `ui.inventory.filter_${f}` ? NEG_LABELS[f] : t(`ui.inventory.filter_${f}`)}</span>
+                        <div className="flex items-center gap-0.5 p-0.5 bg-black/25 rounded-md ring-1 ring-inset ring-kronos-border">
+                          {[[undefined, t('foundry.any', 'Any')], ['yes', t('foundry.yes', 'Yes')], ...(TRIPLE_FILTERS.has(f) ? [['no', t('foundry.no', 'No')]] : [])].map(([val, lbl]) =>
+                            <button
+                              key={String(val)}
+                              onClick={() => setCurrentFilters((prev) => {
+                                if (val === undefined) { const { [f]: _, ...rest } = prev; return rest; }
+                                return { ...prev, [f]: val };
+                              })}
+                              className={`h-6 px-2.5 rounded text-xs font-medium transition-colors ${currentFilters[f] === val ? ACTIVE : 'text-kronos-dim hover:text-kronos-text'}`}>
+                              {lbl}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            }
+          </div>
+        }
       </div>
 
+      {/* Category tabs */}
+      <div className="flex flex-wrap items-center gap-1">
+        {INVENTORY_TABS.map((tab) => {
+          const Icon = TAB_ICONS[tab.id] || LayoutGrid;
+          return (
+            <button key={tab.id} onClick={() => changeTab(tab.id)} className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-all flex items-center gap-2 ${activeTab === tab.id ? ACTIVE : IDLE}`}>
+              <Icon size={15} />{tab.label}
+            </button>
+          );
+        })}
+      </div>
     </div>;
 
+  // ── Cards ─────────────────────────────────────────────────────────────────
+  const renderSetCard = (set, idx) => {
+    const totalOwned = set.parts.reduce((s, p) => s + Math.min((p.crafted ?? 0) + (p.quantity ?? 0), p.need ?? 1), 0);
+    const totalNeed = set.parts.reduce((s, p) => s + (p.need ?? 1), 0);
+    const isComplete = totalOwned >= totalNeed;
+    const bpPart = set.parts.find((p) => p.isBlueprint);
+    const bpCount = bpPart?.quantity ?? 0;
+    const setsPossible = bpCount > 0 ? Math.min(bpCount, ...set.parts.map((p) => Math.floor(((p.crafted ?? 0) + (p.quantity ?? 0)) / (p.need ?? 1)))) : 0;
+    const setValue = primePrices?.[set.setPath] ?? set.parts.reduce((sum, p) => sum + (primePrices?.[p.unique_name] ?? 0) * (p.need ?? 1), 0);
+    return (
+      <div key={set.name + idx} className={`card-rim rounded-xl overflow-hidden flex flex-col bg-kronos-surface ${isComplete ? 'card-rim-ready bg-gradient-to-b from-emerald-400/[0.12] to-transparent' : 'bg-gradient-to-b from-amber-200/[0.07] to-transparent'}`}>
+        <div className="flex items-center gap-3 px-3 pt-3 pb-2.5">
+          <div className="relative w-16 h-16 rounded-lg bg-black/25 flex items-center justify-center flex-shrink-0 p-1">
+            {set.image ? <img src={set.image} alt="" loading="lazy" className="max-w-full max-h-full object-contain" onError={handleImgError} /> : <div className="w-8 h-8 rounded bg-white/5" />}
+            {set.owned && <CheckCircle2 size={16} className="absolute -bottom-1 -left-1 text-emerald-300 bg-kronos-bg rounded-full" />}
+            <span className="absolute -bottom-1.5 -right-1.5 h-5 px-1.5 rounded-md bg-kronos-bg ring-1 ring-inset ring-white/15 text-[12px] font-bold leading-5 text-kronos-text tabular-nums" title="Complete sets you could build">×{setsPossible}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[16px] font-semibold text-kronos-text truncate">{set.name} {t('inventory.set')}</p>
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className={`text-xs font-medium tabular-nums ${isComplete ? 'text-emerald-300' : 'text-kronos-dim'}`}>{totalOwned}/{totalNeed} parts</span>
+              {set.vaulted && <Archive size={13} className="text-amber-300/80" />}
+              {set.mastered && masteryBadge(true)}
+            </div>
+          </div>
+          {isPriceLoading ? <span className="w-10 h-3 bg-white/10 rounded animate-pulse" /> : priceChip(setValue, set._ducats ?? 0)}
+        </div>
+        <div className="grid gap-1.5 px-3 pb-3" style={{ gridTemplateColumns: `repeat(${Math.min(set.parts.length, 4)}, minmax(0, 1fr))` }}>
+          {set.parts.map((part, pi) => {
+            const need = part.need ?? 1;
+            const have = (part.crafted ?? 0) + (part.quantity ?? 0);
+            const met = have >= need;
+            const bpOnly = part.crafted !== undefined && (part.quantity ?? 0) > 0 && (part.crafted ?? 0) === 0;
+            const shortName = part.isBlueprint ? 'Blueprint' : part.name.replace(set.name, '').replace(/ Blueprint$/, '').trim() || part.name;
+            return (
+              <SourcesTip key={pi} list={sources(part.unique_name, part.name)}>
+                <div className={`h-full flex flex-col items-center justify-center gap-0.5 px-1.5 py-2 rounded-lg ring-1 ring-inset cursor-help
+                  ${met ? 'bg-amber-200/[0.08] ring-amber-200/30' : 'bg-black/25 ring-white/[0.06]'}`}>
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative w-8 h-8 flex items-center justify-center">
+                      {part.image ? <img src={part.image} alt="" loading="lazy" className={`max-w-full max-h-full object-contain ${met ? '' : 'opacity-55'}`} onError={handleImgError} /> : <div className="w-5 h-5 rounded bg-white/5" />}
+                      {bpOnly && <span className="absolute -top-1 -left-1.5 h-3.5 px-0.5 rounded bg-sky-400 text-[8px] font-bold leading-[14px] text-black">BP</span>}
+                    </div>
+                    <span className={`text-[14px] font-semibold tabular-nums ${met ? 'text-kronos-text' : 'text-kronos-dim'}`}>{have}/{need}</span>
+                  </div>
+                  <span className={`text-[12px] truncate max-w-full ${met ? 'text-amber-100/90' : 'text-kronos-dim'}`}>{shortName}</span>
+                </div>
+              </SourcesTip>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderItemCard = (item, idx) => {
+    const isUnowned = !item.owned;
+    const isPrimePart = item.category === 'prime_parts';
+    const isStack = ['mods', 'resources', 'arcanes', 'Arcanes', 'consumables'].includes(item.category) || isPrimePart;
+    const hasLoadout = item.loadouts || item.archonShards || item.focusLens;
+    const categoryLabel = item.category === 'mods' ? (item.rarity ? t(`ui.inventory.mod_rarity_${item.rarity.toLowerCase()}`) : t('ui.inventory.badge_mod')) :
+      item.weapon_type || item.vehicle_type ? t(`ui.inventory.filter_${(item.weapon_type || item.vehicle_type).toLowerCase()}`) :
+        isPrimePart ? t('ui.inventory.badge_prime_part') : t(`ui.inventory.cat_${item.category?.toLowerCase()}`);
+    const rankPct = item.max_rank > 0 ? Math.min(100, (item.rank ?? 0) / item.max_rank * 100) : 0;
+    const src = sources(item.unique_name, item.name);
+    return (
+      <div
+        key={item.unique_name + idx}
+        onClick={hasLoadout ? () => setSelectedItem(item) : undefined}
+        className={`card-rim rounded-xl overflow-hidden flex flex-col bg-kronos-surface bg-gradient-to-b from-amber-200/[0.07] to-transparent ${isUnowned ? 'opacity-60 hover:opacity-100' : ''} ${hasLoadout ? 'cursor-pointer' : ''}`}>
+        <div className="flex items-center gap-1.5 px-3 pt-2.5">
+          <p className="flex-1 min-w-0 text-[16px] font-semibold text-kronos-text truncate" title={item.name}>{item.name}</p>
+          {item.is_incarnon &&
+            <span title={item.incarnon_evolution_level >= 0 ? t('ui.inventory.incarnon_rank', { level: item.incarnon_evolution_level }) : t('ui.inventory.filter_incarnon')}><Sparkles size={14} className="text-violet-300" /></span>}
+          {item.subsumed && <span title={t('ui.comp.subsumed')}><Dna size={14} className="text-emerald-300" /></span>}
+          {item.needed_for_crafting && !isStack &&
+            <span title={`${t('ui.inventory.needed_to_craft')}: ${(item.crafting_details ?? []).map((d) => d.name).join(', ')}`}><Hammer size={14} className="text-yellow-400" /></span>}
+          {isPrimePart && !isPriceLoading && priceChip(item._value ?? 0, item._ducats ?? 0)}
+        </div>
+        <div className="flex items-center gap-3 px-3 py-2.5 flex-1">
+          <div className="relative w-20 h-20 rounded-lg bg-black/25 flex items-center justify-center flex-shrink-0 p-1.5">
+            {item.image ?
+              <img src={item.image} alt="" loading="lazy" className={`max-w-full max-h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)] ${isUnowned ? 'grayscale opacity-50' : ''}`} onError={handleImgError} /> :
+              <Box size={26} className="text-kronos-dim/40" />}
+            {!isUnowned && item.formas > 0 &&
+              <span className="absolute -top-1.5 -left-1.5 flex items-center gap-0.5 h-5 pl-1 pr-0.5 rounded-md bg-kronos-bg ring-1 ring-inset ring-amber-300/40 text-[11px] font-bold text-amber-300" title="Forma">
+                {item.formas}<img src={iconsPath ? convertFileSrc(`${iconsPath}/Forma.png`) : ''} className="w-3.5 h-3.5 object-contain" alt="" />
+              </span>}
+          </div>
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-kronos-accent truncate">{categoryLabel}</p>
+            {isStack ?
+              <p className={`text-[20px] font-semibold tabular-nums leading-none ${item.quantity > 0 ? 'text-kronos-text' : 'text-kronos-dim'}`}>
+                {item.quantity > 0 ? `×${Number(item.quantity).toLocaleString()}` : t('ui.inventory.badge_unowned')}
+              </p> :
+              !isUnowned && item.max_rank > 0 &&
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-kronos-dim">{t('ui.comp.rank')}</span>
+                  <span className={`tabular-nums font-medium ${item.rank === item.max_rank ? 'text-amber-300' : 'text-kronos-text'}`}>{item.rank ?? 0}/{item.max_rank}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                  <div className={`h-full rounded-full ${item.rank === item.max_rank ? 'bg-amber-300' : 'bg-kronos-accent'}`} style={{ width: `${rankPct}%` }} />
+                </div>
+              </div>}
+            {isStack && item.max_rank > 0 &&
+              <p className="text-xs text-kronos-dim">{t('ui.comp.rank')} <span className="text-kronos-text font-medium tabular-nums">{item.rank ?? 0}/{item.max_rank}</span></p>}
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 px-3 py-2 border-t border-white/[0.06] bg-black/10 text-xs">
+          {!isStack && masteryBadge(!!item.mastered)}
+          {item.owned ?
+            <span className="inline-flex items-center gap-1 text-kronos-text/85"><CheckCircle2 size={14} />{t('mastery.owned', 'Owned')}</span> :
+            <span className="text-kronos-dim">{t('ui.inventory.badge_unowned')}</span>}
+          {item.vaulted && <Archive size={14} className="text-amber-300/80" />}
+          {src.length > 0 &&
+            <SourcesTip list={src}>
+              <span className="ml-auto inline-flex items-center gap-1 text-kronos-dim hover:text-kronos-accent cursor-help"><Layers size={12} />{t('ui.inventory.sources')}</span>
+            </SourcesTip>}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
     <PageLayout
       titleKey="screen.inventory"
-      subtitle={t('ui.inventory.subtitle_items', { visible: visibleItems.length, total: filteredItems.length })}
+      subtitle={t('ui.inventory.subtitle_items', { visible: filteredItems.length, total: tabItems.length })}
       extra={renderHeaderStats(inventoryData, iconsPath)}
       headerPanel={renderHeaderPanel()}>
 
@@ -593,200 +748,19 @@ export default function Inventory({ initialTab = 'all' } = {}) {
           <MonitorState isLoading className="py-20" /> :
           inventoryData === null ?
             <MonitorState className="py-20" /> :
-
             filteredItems.length === 0 ?
               <div className="text-center py-20 text-kronos-dim">{t('inventory.no_items_found')} {tabLabel.toLowerCase()}.</div> :
               activeTab === 'prime_parts' && primeViewMode === 'sets' ?
                 <>
-                  {priceFetchProgress &&
-                    <div className="flex items-center gap-2 pb-2 px-1">
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                      <span className="text-[10px] font-black uppercase text-kronos-accent">Fetching plat values {priceFetchProgress.current}{t('inventory.fetching_of')}{priceFetchProgress.total}...</span>
-                    </div>
-                  }
-                  {isPriceLoading && !priceFetchProgress &&
-                    <div className="flex items-center gap-2 pb-2 px-1">
-                      <div className="flex gap-0.5">
-                        <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                        <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                        <div className="w-1 h-1 bg-kronos-accent rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                      </div>
-                      <span className="text-[10px] font-black uppercase text-kronos-accent">{t('ui.inventory.fetching_prices')}</span>
-                    </div>
-                  }
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-4">
-                    {visibleItems.map((set, idx) => {
-                      const isParentOwned = set.owned;
-                      const isParentMastered = set.mastered;
-
-                      const totalOwned = set.parts.reduce((s, p) => s + Math.min((p.crafted ?? 0) + p.quantity, p.need ?? 1), 0);
-                      const totalNeed = set.parts.reduce((s, p) => s + (p.need ?? 1), 0);
-                      const completion = Math.min(100, totalOwned / totalNeed * 100);
-                      const isComplete = totalOwned >= totalNeed;
-                      const bpPart = set.parts.find((p) => p.isBlueprint);
-                      const bpCount = bpPart?.quantity ?? 0;
-                      const setsPossible = bpCount > 0 ? Math.min(bpCount, ...set.parts.map((p) => Math.floor(((p.crafted ?? 0) + p.quantity) / (p.need ?? 1)))) : 0;
-                      const setValue = primePrices?.[set.setPath] ?? set.parts.reduce((sum, p) => sum + (primePrices?.[p.unique_name] ?? 0) * (p.need ?? 1), 0);
-
-                      return (
-                        <div key={set.name + idx} className={`relative rounded-xl overflow-hidden flex flex-col bg-kronos-surface ring-1 ring-inset ${isComplete ? 'ring-green-500/30' : 'ring-kronos-border'}`}>
-                          {isPriceLoading ?
-                            <span className="absolute top-4 right-4 z-10 inline-block w-6 h-3 bg-white/10 rounded animate-pulse" /> :
-                            (setValue > 0 || (set._ducats ?? 0) > 0) &&
-                            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 bg-black/55 ring-1 ring-white/10 rounded-md px-1.5 py-0.5 backdrop-blur-sm">
-                              {sortCriteria === 'value' && valueMetric === 'ducat_plat' && setValue > 0 &&
-                                <span className="text-[11px] font-bold text-kronos-accent">
-                                  {(set._ducats / setValue).toFixed(1)}
-                                </span>
-                              }
-                              {(set._ducats ?? 0) > 0 &&
-                                <span className="flex items-center gap-1 text-[11px] font-bold text-amber-400">
-                                  <img src={iconSrc('Ducats')} className="w-3.5 h-3.5 object-contain" alt="" />
-                                  {set._ducats}
-                                </span>
-                              }
-                              {setValue > 0 &&
-                                <span className="flex items-center gap-1 text-[11px] font-bold text-zinc-300">
-                                  <img src={iconSrc('Platinum')} className="w-3.5 h-3.5 object-contain" alt="" />
-                                  {setValue}
-                                </span>
-                              }
-                            </div>
-                          }
-                          {/* Header: image + name + badges */}
-                          <div className={`flex items-center gap-4 px-4 py-5 border-b border-white/5 relative ${isComplete ? 'bg-green-500/5' : ''}`}>
-                            <div className="w-28 h-28 flex items-center justify-center flex-shrink-0">
-                              {set.image ?
-                                <img src={set.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
-                                <div className="w-14 h-14 rounded bg-white/5" />
-                              }
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex justify-between items-start">
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-lg font-semibold text-kronos-text whitespace-normal leading-tight">{set.name} {t('inventory.set')}</p>
-                                  <div className="flex items-center gap-2 mt-2">
-                                    <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md inline-block ${isComplete ? 'bg-green-500/20 text-green-400' : 'bg-kronos-accent/20 text-kronos-accent'}`}>
-                                      {setsPossible > 0 ? `${setsPossible} Set${setsPossible > 1 ? 's' : ''}` : `${totalOwned}/${totalNeed} (${Math.round(completion)}%)`}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap gap-2 mt-4">
-                                {/* Owned Status */}
-                                <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${isParentOwned ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                  <span className="text-[11px] font-medium">{set.owned ? t('ui.inventory.badge_owned') : t('ui.inventory.badge_unowned')}</span>
-                                </div>
-
-                                {/* Mastery Status */}
-                                <div className={`flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors ${isParentMastered ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-white/5 border-white/5 text-kronos-dim'}`}>
-                                  <span className="text-[11px] font-medium">{isParentMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
-                                </div>
-
-                                {/* Vaulted Status */}
-                                {set.vaulted &&
-                                  <div className="flex items-center gap-2 px-2.5 py-1 rounded-md border transition-colors bg-amber-500/10 border-amber-500/30 text-amber-400">
-                                    <span className="text-[11px] font-medium">{t('ui.inventory.badge_vaulted')}</span>
-                                  </div>
-                                }
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Parts grid */}
-                          {(() => {
-                            return (
-                              <div className="grid gap-px border-t border-white/5" style={{ gridTemplateColumns: `repeat(${Math.min(set.parts.length, 6)}, 1fr)` }}>
-                                {set.parts.map((part, pi) => {
-                                  const need = part.need ?? 1;
-                                  const isWarframeComponent = part.crafted !== undefined;
-                                  const totalOwned = (part.crafted ?? 0) + (part.quantity ?? 0);
-                                  const met = totalOwned >= need;
-                                  const hasBlueprint = isWarframeComponent && (part.quantity ?? 0) > 0 && (part.crafted ?? 0) === 0;
-                                  const partPrice = primePrices?.[part.unique_name] ?? 0;
-                                  const partDucats = ducatsFor(part.unique_name);
-                                  const partNorm = part.unique_name ? part.unique_name.replace('/StoreItems/', '/') : '';
-                                  const partSourcesRaw = dropIndex?.[partNorm] || dropIndex?.['display:' + (part.name || '').toLowerCase().trim()] || [];
-                                  const partDedupKey = (s) => {
-                                    if (s.type === 'relic') return 'r:' + (s.relicName || s.relicManifest);
-                                    if (s.type === 'enemy') return 'e:' + s.enemyName;
-                                    return 'o:' + s.type;
-                                  };
-                                  const partSeen = {};
-                                  const partSources = partSourcesRaw.filter((s) => { const k = partDedupKey(s); if (partSeen[k]) return false; partSeen[k] = true; return true; });
-                                  const hasPartSources = partSources.length > 0;
-                                  const partCell =
-                                    <div className={`flex flex-col items-center justify-center gap-1.5 p-3 h-full ${isWarframeComponent ? (hasBlueprint ? 'bg-yellow-400/10' : met ? 'bg-green-400/10' : 'bg-black/20') : (met ? 'bg-green-500/10' : 'bg-black/20')} relative`}>
-                                      {part.need > 1 &&
-                                        <span className="absolute top-1 left-1 text-[14px] font-black text-kronos-accent px-1.5 py-0.5 rounded leading-none z-10">×{part.need}</span>
-                                      }
-                                      {isPriceLoading ?
-                                        <span className="absolute top-2 right-2 z-10 animate-pulse bg-white/10 rounded w-4 h-2" /> :
-                                        (partPrice > 0 || partDucats > 0) &&
-                                        <div className="absolute top-2 right-2 z-10 flex items-center gap-1 bg-zinc-800/90 border border-zinc-600 rounded px-1 py-0.5">
-                                          {partDucats > 0 &&
-                                            <span className="flex items-center gap-0.5 text-[9px] font-bold text-amber-400">
-                                              <img src={iconSrc('Ducats')} className="w-2.5 h-2.5 object-contain" alt="" />
-                                              {partDucats}
-                                            </span>
-                                          }
-                                          {partPrice > 0 &&
-                                            <span className="flex items-center gap-0.5 text-[9px] font-bold text-zinc-300">
-                                              <img src={iconSrc('Platinum')} className="w-2.5 h-2.5 object-contain" alt="" />
-                                              {partPrice}
-                                            </span>
-                                          }
-                                        </div>
-                                      }
-                                      <div className="w-14 h-14 flex items-center justify-center flex-shrink-0 relative">
-                                        {part.image ?
-                                          <img src={part.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
-                                          <div className="w-7 h-7 rounded bg-white/5" />
-                                        }
-                                        {part.isBlueprint && <img src={uiPath ? convertFileSrc(`${uiPath}/BlueprintOverlay.png`) : ''} alt="" className="absolute inset-0 w-full h-full object-contain" />}
-                                      </div>
-                                      <p className="text-[12px] font-medium text-kronos-dim text-center leading-tight w-full px-1 truncate">{part.name.split(' ').slice(-1)[0]}</p>
-                                      {(part.crafted !== undefined ? (part.crafted > 0 || part.quantity > 0) : part.quantity > 0) &&
-                                        <span className={`text-[10px] font-black ${met ? 'text-green-400' : 'text-red-400'}`}>{part.crafted !== undefined ? `${part.crafted} crafted (${part.quantity}${t('ui.relic_reward.bp')}${part.quantity > 1 ? 's' : ''})` : part.quantity}</span>
-                                      }
-                                      {hasPartSources &&
-                                        <Tooltip
-                                          position="bottom"
-                                          content={
-                                            <div className="max-w-[260px] max-h-[200px] overflow-y-auto space-y-1">
-                                              <p className="text-[9px] font-black uppercase text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
-                                              {partSources.filter((s) => s.type === 'relic').slice(0, 6).map((s, si) =>
-                                                <p key={`r-${si}`} className="text-[9px] text-kronos-text leading-tight">{s.relicName || s.relicManifest} ({s.rarity ? s.rarity.charAt(0).toUpperCase() + s.rarity.slice(1).toLowerCase() : ''})</p>
-                                              )}
-                                              {partSources.filter((s) => s.type === 'enemy').slice(0, 3).map((s, si) =>
-                                                <p key={`e-${si}`} className="text-[9px] text-kronos-text leading-tight">{s.enemyName}{s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}</p>
-                                              )}
-                                            </div>
-                                          }>
-
-                                          <span className="text-[8px] font-black uppercase text-kronos-dim/50 cursor-help hover:text-kronos-accent transition-colors leading-none">{t('ui.inventory.sources')}
-
-                                          </span>
-                                        </Tooltip>
-                                      }
-                                    </div>;
-
-                                  return <div key={pi}>{partCell}</div>;
-                                })}
-                              </div>);
-
-                          })()}
-                        </div>);
-
-                    })}
-                  </div>
+                  {(priceFetchProgress || isPriceLoading) &&
+                    <p className="text-xs text-kronos-accent px-1">{priceFetchProgress ? `Fetching plat values ${priceFetchProgress.current}/${priceFetchProgress.total}…` : t('ui.inventory.fetching_prices')}</p>}
+                  <FitGrid base={400} k={cardSize.k} gap={12}>
+                    {filteredItems.map(renderSetCard)}
+                  </FitGrid>
                 </> :
                 activeTab === 'ayatan' ?
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pb-4">
-                    {visibleItems.map((item, idx) => {
+                    {filteredItems.map((item, idx) => {
                       if (item.isStars) {
                         const starImg = (name) => uiPath ? convertFileSrc(`${uiPath}/${name}.png`) : '';
                         return (
@@ -849,276 +823,10 @@ export default function Inventory({ initialTab = 'all' } = {}) {
 
                     })}
                   </div> :
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 pb-4">
-                    {visibleItems.map((item, idx) => {
-                      const isUnowned = !item.owned;
-                      const isPrimePart = item.category === 'prime_parts';
-                      const isModOrResource = ['mods', 'resources', 'arcanes'].includes(item.category);
-                      const hasLoadout = item.loadouts || item.archonShards || item.focusLens;
-                      return (
-                        <div key={item.unique_name + idx} className={`relative overflow-hidden flex gap-3 p-3 min-h-36 group rounded-xl transition-colors duration-200 ${isUnowned ? 'bg-kronos-surface/50 ring-1 ring-inset ring-white/10 opacity-70 hover:opacity-100' : 'bg-kronos-surface ring-1 ring-inset ring-kronos-border hover:ring-kronos-accent/40 hover:bg-kronos-surface-hover'} ${hasLoadout ? 'cursor-pointer' : ''}`} onClick={hasLoadout ? () => setSelectedItem(item) : undefined}>
-
-                          {/* Platinum + Ducat prices (prime parts) */}
-                          {isPrimePart && (((item._value ?? 0) > 0 || (item._ducats ?? 0) > 0) || (primeViewMode === 'parts' && isPriceLoading)) &&
-                            (primeViewMode === 'parts' && isPriceLoading ?
-                              <span className="absolute top-4 right-4 z-20 inline-block w-6 h-3 bg-white/10 rounded animate-pulse" /> :
-                              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 bg-black/55 ring-1 ring-white/10 rounded-md px-1.5 py-0.5 backdrop-blur-sm">
-                                {sortCriteria === 'value' && valueMetric === 'ducat_plat' && (item._value ?? 0) > 0 &&
-                                  <span className="text-[10px] font-bold text-kronos-accent">
-                                    {((item._ducats ?? 0) / item._value).toFixed(1)}
-                                  </span>
-                                }
-                                {(item._ducats ?? 0) > 0 &&
-                                  <span className="flex items-center gap-1 text-[10px] font-bold text-amber-400">
-                                    <img src={iconSrc('Ducats') ?? ''} className="w-3.5 h-3.5 object-contain" alt="" />
-                                    {item._ducats}
-                                  </span>
-                                }
-                                {(item._value ?? 0) > 0 &&
-                                  <span className="flex items-center gap-1 text-[10px] font-bold text-zinc-300">
-                                    <img src={iconSrc('Platinum') ?? ''} className="w-3.5 h-3.5 object-contain" alt="" />
-                                    {item._value}
-                                  </span>
-                                }
-                              </div>)
-                          }
-
-                          {/* Image column */}
-                          <div className={`w-28 h-28 flex-shrink-0 self-center relative overflow-hidden rounded-lg ring-1 ring-inset ring-kronos-border flex items-center justify-center ${isModFrame(item) ? '' : 'bg-black/25 p-2.5'}`}>
-                            {isModFrame(item) ?
-                              <>
-                                <div className="absolute inset-0" style={{ backgroundImage: `url(${modBg(item.modFrame, item)})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-                                {modFrameTop(item.modFrame) && <img src={modFrameTop(item.modFrame)} className="absolute top-0 left-0 w-full pointer-events-none" alt="" style={{ objectFit: 'cover', objectPosition: 'top' }} />}
-                                {modFrameBot(item.modFrame) && <img src={modFrameBot(item.modFrame)} className="absolute bottom-0 left-0 w-full pointer-events-none" alt="" style={{ objectFit: 'cover', objectPosition: 'bottom' }} />}
-                                <div className={`relative z-10 flex flex-col items-center justify-center w-full h-full ${isUnowned ? 'grayscale opacity-40' : ''}`}>
-                                  {item.image && <img src={item.image} className="max-w-[60%] max-h-[60%] object-contain" alt="" loading="lazy" onError={handleImgError} />}
-                                  {item.rank > 0 && item.max_rank > 0 &&
-                                    <span className="text-[8px] font-black text-white mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">R{item.rank}</span>
-                                  }
-                                </div>
-                                {item.quantity > 1 &&
-                                  <div className="absolute top-1 right-1 z-20 text-[9px] font-black text-kronos-accent bg-black/60 px-1 rounded shadow">×{item.quantity}</div>
-                                }
-                              </> :
-
-                              <>
-                                <Box className="text-kronos-panel absolute w-20 h-20 opacity-10" />
-                                {item.image && <img src={item.image} alt="" className={`max-w-full max-h-full object-contain relative z-10 transition-all duration-500 group-hover:scale-110 ${isUnowned ? 'grayscale opacity-40' : ''}`} loading="lazy" onError={handleImgError} />}
-
-                                {!isUnowned && item.formas > 0 &&
-                                  <div className="absolute top-1 left-1 z-20 flex items-center gap-2 bg-black/50 text-yellow-400 px-1.5 py-0.5 rounded shadow-lg border border-white/10 backdrop-blur-sm">
-                                    <span className="text-[13px] font-black leading-none">{item.formas}</span>
-                                    <img src={iconsPath ? convertFileSrc(`${iconsPath}/Forma.png`) : ''} className="w-5 h-5 object-contain" alt="" />
-                                  </div>
-                                }
-                              </>
-                            }
-                          </div>
-
-                          {/* Info column */}
-                          <div className="flex-1 flex flex-col justify-between min-w-0 overflow-hidden">
-
-                            {/* Top: category label + name */}
-                            <div className="min-w-0">
-                              <span className="text-[11px] font-medium text-kronos-accent block whitespace-normal leading-none mb-1">
-                                {item.category === 'mods' ? (item.rarity ? t(`ui.inventory.mod_rarity_${item.rarity.toLowerCase()}`) : t('ui.inventory.badge_mod')) : item.weapon_type || item.vehicle_type ? t(`ui.inventory.filter_${(item.weapon_type || item.vehicle_type).toLowerCase()}`) : (isPrimePart ? t('ui.inventory.badge_prime_part') : t(`ui.inventory.cat_${item.category?.toLowerCase()}`))}
-                              </span>
-                              <h4 className="font-semibold text-[15px] whitespace-normal text-kronos-text leading-snug mt-0.5 pr-14">
-                                {item.name}
-                              </h4>
-                              {item.description &&
-                                <p className="text-[11px] text-kronos-dim/80 mt-1 line-clamp-2 leading-relaxed">
-                                  {item.description.split(/\r\n/).map((line, i, arr) => (
-                                    <Fragment key={i}>
-                                      {line}
-                                      {i < arr.length - 1 && <br />}
-                                    </Fragment>
-                                  ))}
-                                </p>
-                              }
-                            </div>
-
-                            {/* Middle: Sub-components (centered and larger) */}
-                            <div className="flex-1 flex flex-col justify-center py-1">
-                              {item.components && item.components.length > 0 &&
-                                <div className="flex flex-wrap gap-1.5">
-                                  {item.components.map((comp, ci) =>
-                                    <span key={ci} className="text-[11px] font-medium text-kronos-dim leading-none bg-black/25 px-2 py-1 rounded-md ring-1 ring-inset ring-kronos-border">{comp}</span>
-                                  )}
-                                </div>
-                              }
-                            </div>
-
-                            {/* Bottom: status row */}
-                            <div className="flex items-center flex-wrap gap-x-3 gap-y-1 pt-2 border-t border-kronos-border">
-
-                              {/* Rank -- shown for equipment and mods */}
-                              {!isUnowned && item.rank !== undefined && item.max_rank !== undefined && item.max_rank > 0 &&
-                                <span className={`text-[11px] font-medium ${item.rank === item.max_rank ? 'text-blue-400' : 'text-kronos-dim'}`}>
-                                  R{item.rank}/{item.max_rank}
-                                </span>
-                              }
-
-                              {/* Mastery (equipment) */}
-                              {!isModOrResource && (
-                                item.mastered ?
-                                  <span className="text-[11px] font-medium text-blue-400 flex items-center gap-1"><Gem size={10} className="fill-current/20" />{t('ui.comp.mastered')}</span> :
-                                  <span className={`text-[11px] font-medium flex items-center gap-1 ${isUnowned ? 'text-kronos-dim/30' : 'text-kronos-dim'}`}><Gem size={10} />{item.owned ? t('ui.inventory.badge_unmastered') : t('ui.inventory.badge_unowned')}</span>)
-                              }
-
-                              {/* Subsumed (warframes) */}
-                              {item.subsumed &&
-                                <span className="text-[11px] font-medium text-purple-400 flex items-center gap-1">
-                                  <span className="text-xs">⚗</span>{t('ui.comp.subsumed')}
-                                </span>
-                              }
-
-                              {/* Stock count (mods, resources, arcanes, prime parts, veiled rivens) */}
-                              {(isModOrResource || isPrimePart || item.veiled) && item.quantity !== undefined &&
-                                <span className={`text-[11px] font-medium ${item.quantity > 0 ? 'text-kronos-accent' : 'text-kronos-dim/30'}`}>
-                                  {item.quantity > 0 ? `×${item.quantity}` : t('ui.inventory.badge_unowned')}
-                                </span>
-                              }
-
-                              {/* Incarnon badge */}
-                              {item.is_incarnon &&
-                                <Tooltip
-                                  position="top"
-                                  content={
-                                    <div className="max-w-[200px]">
-                                      <p className="text-[11px] font-medium text-orange-400">{t('ui.inventory.incarnon_evolution')}</p>
-                                      <p className="text-[12px] font-bold text-kronos-text mt-0.5">
-                                        {item.incarnon_evolution_level >= 0 ?
-                                          t('ui.inventory.incarnon_rank', { level: item.incarnon_evolution_level }) :
-                                          t('ui.inventory.badge_not_evolved')}
-                                      </p>
-                                    </div>
-                                  }>
-
-                                  <span className="text-[11px] font-medium text-orange-400 flex items-center gap-1 cursor-help">
-                                    <Zap size={10} className="fill-current" />{t('ui.inventory.filter_incarnon')}
-                                  </span>
-                                </Tooltip>
-                              }
-
-                              {/* Crafting ingredient badge - only on full equipment, not resources/parts */}
-                              {item.needed_for_crafting && !isModOrResource && !isPrimePart &&
-                                <Tooltip
-                                  position="bottom"
-                                  content={
-                                    <div className="space-y-1 max-w-[220px]">
-                                      <p className="text-[11px] font-medium text-kronos-accent mb-1">{t('ui.inventory.needed_to_craft')}</p>
-                                      {item.crafting_details.map((d, i) =>
-                                        <p key={i} className="text-[11px] text-kronos-text flex justify-between gap-2">
-                                          <span>{d.name}</span>
-                                          <span className="text-kronos-dim font-bold">×{d.count}</span>
-                                        </p>
-                                      )}
-                                    </div>
-                                  }>
-
-                                  <span className="text-[11px] font-medium text-yellow-500 flex items-center gap-1 cursor-help">
-                                    <Zap size={10} className="fill-current" />{t('ui.inventory.crafting_ingredient')}
-                                  </span>
-                                </Tooltip>
-                              }
-
-                              {/* Drop sources */}
-                              {(() => {
-                                const itemNorm = item.unique_name ? item.unique_name.replace('/StoreItems/', '/') : '';
-                                const itemSources = dropIndex?.[itemNorm] || dropIndex?.['display:' + (item.name || '').toLowerCase().trim()] || [];
-                                if (itemSources.length === 0) return null;
-                                const dedupKey = (s) => {
-                                  if (s.type === 'mission') return 'm:' + s.nodeName + '|' + (s.rotation || '');
-                                  if (s.type === 'relic') return 'r:' + (s.relicName || s.relicManifest);
-                                  if (s.type === 'enemy') return 'e:' + s.enemyName;
-                                  if (s.type === 'bounty') return 'b:' + s.bountyLevel + '|' + (s.rotation || '') + '|' + (s.stage || '');
-                                  return 'o:' + (s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type);
-                                };
-                                const seen = {};
-                                const uniq = itemSources.filter((s) => { const k = dedupKey(s); if (seen[k]) return false; seen[k] = true; return true; });
-                                const missionSources = uniq.filter((s) => s.type === 'mission').slice(0, 5);
-                                const relicSources = uniq.filter((s) => s.type === 'relic').slice(0, 5);
-                                const enemySources = uniq.filter((s) => s.type === 'enemy').slice(0, 4);
-                                const bountySources = uniq.filter((s) => s.type === 'bounty').slice(0, 3);
-                                const otherSources = uniq.filter((s) => !['mission', 'relic', 'enemy', 'bounty'].includes(s.type)).slice(0, 3);
-                                if (missionSources.length + relicSources.length + enemySources.length + bountySources.length + otherSources.length === 0) return null;
-                                return (
-                                  <Tooltip
-                                    position="bottom"
-                                    content={
-                                      <div className="max-w-[300px] max-h-[250px] overflow-y-auto space-y-1.5">
-                                        <p className="text-[11px] font-medium text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
-                                        {missionSources.length > 0 &&
-                                          <div>
-                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.missions')}</p>
-                                            {missionSources.map((s, i) =>
-                                              <p key={`m-${i}`} className="text-[10px] text-kronos-text leading-tight">
-                                                {s.nodeName} {s.rotation ? `(Rot ${s.rotation})` : ''}
-                                                {s.chance ? <span className="text-kronos-dim ml-1">{(s.chance * 100).toFixed(1)}%</span> : ''}
-                                              </p>
-                                            )}
-                                          </div>
-                                        }
-                                        {relicSources.length > 0 &&
-                                          <div>
-                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('nav.relics')}</p>
-                                            {relicSources.map((s, i) =>
-                                              <p key={`r-${i}`} className="text-[10px] text-kronos-text leading-tight">{s.relicName || s.relicManifest} ({s.rarity ? s.rarity.charAt(0).toUpperCase() + s.rarity.slice(1).toLowerCase() : ''})</p>
-                                            )}
-                                          </div>
-                                        }
-                                        {enemySources.length > 0 &&
-                                          <div>
-                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.enemy_drops')}</p>
-                                            {enemySources.map((s, i) =>
-                                              <p key={`e-${i}`} className="text-[10px] text-kronos-text leading-tight">
-                                                {s.enemyName}
-                                                {s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}
-                                              </p>
-                                            )}
-                                          </div>
-                                        }
-                                        {bountySources.length > 0 &&
-                                          <div>
-                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.dashboard.bounties')}</p>
-                                            {bountySources.map((s, i) =>
-                                              <p key={`b-${i}`} className="text-[10px] text-kronos-text leading-tight">
-                                                {s.bountyLevel}{s.stage ? ` (${s.stage})` : ''}{s.rotation ? ` Rot ${s.rotation}` : ''}
-                                                {s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}
-                                              </p>
-                                            )}
-                                          </div>
-                                        }
-                                        {otherSources.length > 0 &&
-                                          <div>
-                                            <p className="text-[10px] font-semibold text-kronos-dim mb-0.5">{t('ui.inventory.other')}</p>
-                                            {otherSources.map((s, i) =>
-                                              <p key={`o-${i}`} className="text-[10px] text-kronos-text leading-tight">
-                                                {s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type}
-                                                {s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}
-                                              </p>
-                                            )}
-                                          </div>
-                                        }
-                                      </div>
-                                    }>
-
-                                    <span className="text-[11px] font-medium text-kronos-dim flex items-center gap-1 cursor-help hover:text-kronos-accent transition-colors">
-                                      <Layers size={10} />{t('ui.inventory.sources')}
-                                    </span>
-                                  </Tooltip>);
-
-                              })()}
-                            </div>
-                          </div>
-                        </div>);
-
-                    })}
-                  </div>
+                  <FitGrid base={306} k={cardSize.k} gap={12}>
+                    {filteredItems.map(renderItemCard)}
+                  </FitGrid>
         }
-        {visibleCount < filteredItems.length && <div className="flex justify-center py-8"><Button onClick={() => setVisibleCount((prev) => prev + ITEMS_PER_PAGE)}>{t('ui.inventory.load_more_items')}</Button></div>}
       </div>
     </PageLayout>
     <ItemDetailPanel
@@ -1132,8 +840,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
       exportTextIcons={ExportTextIcons}
     />
     </>);
-
 }
+
 
 function renderHeaderStats(inventoryData, iconsPath) {
   if (!inventoryData?.account) return null;

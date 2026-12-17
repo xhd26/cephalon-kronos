@@ -15,13 +15,16 @@ import { resolveNode } from '../../lib/warframeUtils';
 import { getCurrentArby } from '../../lib/arbitration';
 import { useTr } from './shellUtils';
 
+// Badge colours for the user's arbitration tier list (S/A/B/C/D, SP = special,
+// #n = Survival/Disruption ranked by tileset, – = unranked).
 const GRADE_COLORS = {
-  S: 'bg-yellow-400 text-black',
-  A: 'bg-green-500 text-white',
-  B: 'bg-blue-500 text-white',
-  C: 'bg-zinc-500 text-white',
-  D: 'bg-red-500 text-white',
-  F: 'bg-red-900 text-white',
+  S: 'bg-amber-400 text-black',
+  A: 'bg-orange-500 text-black',
+  B: 'bg-sky-500 text-black',
+  C: 'bg-emerald-500 text-black',
+  D: 'bg-zinc-500 text-white',
+  SP: 'bg-violet-500 text-white',
+  F: 'bg-transparent text-kronos-dim ring-1 ring-inset ring-white/20',
 };
 
 function toMs(v) {
@@ -169,7 +172,7 @@ export default function WorldPanel({ iconsPath, onClose }) {
   const minute = Math.floor(now / 60000);
   const arby = useMemo(() => {
     const a = getCurrentArby(arbys, ERg);
-    return a ? { ...a, grade: arbyTiers?.[a.node] || 'F' } : null;
+    return a ? { ...a, grade: arbyTiers?.[a.node] || '–' } : null;
   }, [arbys, ERg, arbyTiers, minute]);
 
   const fissures = useMemo(() => {

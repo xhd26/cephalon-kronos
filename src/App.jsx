@@ -13,8 +13,15 @@ import LanguagePicker from './components/LanguagePicker';
 import NavRail from './components/shell/NavRail';
 import TopBar from './components/shell/TopBar';
 import WorldPanel from './components/shell/WorldPanel';
-import { NAV_ICON_FILES, DEFAULT_SCREEN } from './components/shell/navConfig';
+import { NAV_ICON_FILES, DEFAULT_SCREEN, NAV_FOOTER } from './components/shell/navConfig';
+
+// Older Kronos pages under "More" get a lighter background and brighter text
+// (see .legacy-page in index.css) so their small, dim text stays readable.
+const LEGACY_PAGES = new Set((NAV_FOOTER.find((i) => i.id === 'more_menu')?.children ?? []).map((c) => c.id));
 import ComingSoon from './screens/ComingSoon';
+import Arbitrations, { useArbiAlerts } from './screens/Arbitrations';
+import NewItemsNotice from './components/NewItemsNotice';
+import { watchMonitorChanges, fitToCurrentScreen } from './lib/windowFit';
 
 const ICON_NAMES = NAV_ICON_FILES;
 
@@ -236,6 +243,7 @@ function AppContent() {
   const [iconsPath, setIconsPath] = useState('');
 
   const { uiIcon } = useUIIcons(ICON_NAMES);
+  useArbiAlerts();
 
   // Shell preferences (menu pinned, world panel shown) persist in settings.
   useEffect(() => {
@@ -253,6 +261,13 @@ function AppContent() {
       return !v;
     });
   };
+
+  // Re-fit the window when it is dragged onto another monitor (not in the
+  // in-game sidebar mode, which positions itself).
+  useEffect(() => {
+    if (sidebarActive) return;
+    return watchMonitorChanges();
+  }, [sidebarActive]);
 
   const toggleNav = () => {
     setNavOpen((v) => {
@@ -327,9 +342,9 @@ function AppContent() {
     rivens_unveiled: <Rivens key="unveiled" initialState="unveiled" />,
     rivens_veiled: <Rivens key="veiled" initialState="veiled" />,
     trading_analytics: <ComingSoon titleKey="nav.trading_analytics" title="Trading analytics" points={['Platinum received, spent and net', 'Sales, purchases and trading partners', 'Market prices and daily trading volume']} />,
-    arbitrations: <ComingSoon titleKey="nav.arbitrations" title="Arbitrations" points={['Current and next Arbitration with tier', 'A 7-day schedule you can search and filter', 'Stars for favourite nodes and missions']} />,
-    arbitrations_alerts: <ComingSoon titleKey="nav.arb_alerts" title="Arbitration alerts" points={['Get notified before an Arbitration you care about starts', 'Pick by mission type, node or tier']} />,
-    arbitrations_favorites: <ComingSoon titleKey="nav.arb_favorites" title="Favourite Arbitrations" points={['Your starred nodes and missions', 'When each one comes up next']} />,
+    arbitrations: <Arbitrations key="arb-schedule" view="schedule" />,
+    arbitrations_alerts: <Arbitrations key="arb-alerts" view="alerts" />,
+    arbitrations_favorites: <Arbitrations key="arb-favorites" view="favorites" />,
     stats: <ComingSoon titleKey="nav.stats" title="Your stats" points={['Days recorded, relics opened and total trades', 'Balance history for platinum, ducats, endo, credits, aya and vitus essence', 'Trade history with sales and purchases']} />,
     rivens: <Rivens />,
     relics: <Relics />,
@@ -361,7 +376,8 @@ function AppContent() {
         worldPanelOpen={worldPanelOpen}
         onToggleWorldPanel={toggleWorldPanel}
         navOpen={navOpen}
-        onToggleNav={toggleNav} />
+        onToggleNav={toggleNav}
+        onFitScreen={() => fitToCurrentScreen().catch(() => {})} />
       }
 
       <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive ? '' : 'gap-2 px-2 pb-2'} ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
@@ -384,7 +400,7 @@ function AppContent() {
         }
 
         {/* Current screen */}
-        <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${sidebarActive ? '' : 'rounded-xl border border-kronos-border'}`}>
+        <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${LEGACY_PAGES.has(activeTab) ? 'legacy-page' : ''} ${sidebarActive ? '' : 'rounded-xl border border-kronos-border'}`}>
           <Suspense fallback={
           <div className="h-full flex items-center justify-center">
               <div className="w-8 h-8 border-2 border-kronos-accent/20 border-t-kronos-accent rounded-full animate-spin" />
@@ -395,6 +411,7 @@ function AppContent() {
         </main>
 
         {!sidebarActive && worldPanelOpen && <WorldPanel iconsPath={iconsPath} onClose={toggleWorldPanel} />}
+        {!sidebarActive && <NewItemsNotice />}
 
       {/* ── Resize handle for sidebar mode ── */}
       {sidebarActive &&

@@ -5,13 +5,17 @@
  * with its components, cost and owned/mastered status.
  */
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { Search, Check, X, Hammer, Timer, ScrollText, Coins, Clock, Star, SlidersHorizontal, LayoutGrid, PersonStanding, Crosshair, Target, Sword, Puzzle, Rocket, PawPrint } from 'lucide-react';
+import { Search, Check, X, Hammer, Timer, ScrollText, Coins, Clock, Star, Sparkles, Dna, Archive, CheckCircle2, SlidersHorizontal, LayoutGrid, PersonStanding, Crosshair, Target, Sword, Puzzle, Rocket, PawPrint } from 'lucide-react';
 import { getSetting, setSetting } from '../lib/settings';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { useUi } from '../contexts/UiContext';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
-import { useTr } from '../components/shell/shellUtils';
+import { useTr, maskStyle } from '../components/shell/shellUtils';
+import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
+
+// 1234 -> 1234, 15200 -> 15K, 7.3M -> 7.3M (keeps part-tile badges short).
+const compactCount = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : String(n);
 
 export default function Foundry() {
   const { inventoryData, isInventoryLoading, ExportImages, dropIndex, worldState } = useMonitoring();
@@ -19,7 +23,8 @@ export default function Foundry() {
   const tr = useTr();
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(24);
-  const [foundryFilters, setFoundryFilters] = useState({ crafting: true });
+  const [foundryFilters, setFoundryFilters] = useState({ crafting: false });
+  const cardSize = useGridSize('grid_size_v2.foundry');
   const [category, setCategory] = useState('all');
   const [adv, setAdv] = useState({});
   const [showFilters, setShowFilters] = useState(false);
@@ -163,7 +168,7 @@ export default function Foundry() {
       const v = adv[f.key];
       if (v) items = items.filter((i) => f.test(i, v));
     }
-    return items;
+    return [...items].sort((a, b) => (a.baseName || '').localeCompare(b.baseName || ''));
   }, [craftableItems, searchQuery, category, adv, FILTER_DEFS]);
 
 
@@ -199,16 +204,16 @@ export default function Foundry() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border h-10">
               <button
-                onClick={() => setFoundryFilters((prev) => ({ ...prev, crafting: true }))}
-                className={`h-full px-3 rounded-md text-[13px] font-medium transition-all flex items-center gap-2 ${showingCrafting ? ACTIVE : IDLE}`}>
-                <Timer size={14} />{tr('foundry.tab_building', 'Building')}
-                <span className="text-[11px] tabular-nums opacity-70">{craftingItems.length}</span>
-              </button>
-              <button
                 onClick={() => setFoundryFilters((prev) => ({ ...prev, crafting: false }))}
                 className={`h-full px-3 rounded-md text-[13px] font-medium transition-all flex items-center gap-2 ${!showingCrafting ? ACTIVE : IDLE}`}>
                 <ScrollText size={14} />{tr('foundry.tab_blueprints', 'Blueprints')}
                 <span className="text-[11px] tabular-nums opacity-70">{blueprintTotal}</span>
+              </button>
+              <button
+                onClick={() => setFoundryFilters((prev) => ({ ...prev, crafting: true }))}
+                className={`h-full px-3 rounded-md text-[13px] font-medium transition-all flex items-center gap-2 ${showingCrafting ? ACTIVE : IDLE}`}>
+                <Timer size={14} />{tr('foundry.tab_building', 'Building')}
+                <span className="text-[11px] tabular-nums opacity-70">{craftingItems.length}</span>
               </button>
             </div>
             <div className="relative group flex-1 min-w-[200px]">
@@ -219,6 +224,7 @@ export default function Foundry() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 h-10 bg-black/20 border-0 ring-1 ring-inset ring-kronos-border focus:ring-kronos-accent/50 text-sm" />
             </div>
+            {!showingCrafting && <GridSizeControl size={cardSize} />}
             {!showingCrafting &&
               <div className="relative">
                 <button
@@ -327,173 +333,136 @@ export default function Foundry() {
                   emptyNote(t('ui.inventory.no_blueprints_match')) :
 
                   <>
-                    <div className={"grid gap-3 grid-cols-1 xl:grid-cols-2 min-[1800px]:grid-cols-3 items-start"}>
-                      {filteredCraftable.slice(0, visibleCount).map((item, idx) => {
+                    <FitGrid base={324} k={cardSize.k} gap={12}>
+                      {filteredCraftable.map((item, idx) => {
                         const canBuild = item.allIngredientsMet && item.bpCount > 0;
-                        const cols = Math.min(item.ingredients.length, 4);
+                        const fav = favorites.has(item.uniqueName);
+                        const costLine = [
+                          item.buildPrice > 0 ? `${item.buildPrice.toLocaleString()} credits` : null,
+                          item.buildTime > 0 ? formatFoundryTime(item.buildTime) : null,
+                          `${t('inventory.blueprint')} ${item.bpCount}`,
+                          `${t('inventory.crafted')} ${item.ownedCount || 0}`
+                        ].filter(Boolean).join(' · ');
                         return (
-                          <div key={item.uniqueName + idx} className={`rounded-xl bg-kronos-surface ring-1 ring-inset ${canBuild ? 'ring-green-500/40' : 'ring-kronos-border'} flex flex-col`}>
-                            {/* Header: image, name, cost, status */}
-                            <div className="flex items-start gap-3.5 p-3.5">
-                              <div className="w-20 h-20 rounded-lg bg-black/20 flex items-center justify-center flex-shrink-0 p-2">
+                          <div
+                            key={item.uniqueName + idx}
+                            className={`card-rim rounded-xl overflow-hidden flex flex-col bg-kronos-surface
+                              ${canBuild ?
+                                'card-rim-ready bg-gradient-to-b from-emerald-400/[0.16] to-emerald-900/[0.05]' :
+                                'bg-gradient-to-b from-amber-200/[0.09] via-amber-500/[0.03] to-transparent'}`}>
+                            {/* Header: favourite + name + status icons */}
+                            <div className="flex items-center gap-1.5 px-3 pt-2.5" title={costLine}>
+                              <button
+                                onClick={() => toggleFavorite(item.uniqueName)}
+                                title={tr('foundry.f_favorite', 'Favorite')}
+                                className={`flex-shrink-0 transition-colors ${fav ? 'text-yellow-400' : 'text-kronos-dim/60 hover:text-kronos-text'}`}>
+                                <Star size={15} fill={fav ? 'currentColor' : 'none'} />
+                              </button>
+                              <p className="flex-1 min-w-0 text-[16px] font-semibold text-kronos-text truncate">{item.baseName}</p>
+                              {item.incarnon && <Sparkles size={14} className="flex-shrink-0 text-violet-300" title={tr('foundry.f_incarnon', 'Incarnon')} />}
+                              {item.subsumed && <Dna size={14} className="flex-shrink-0 text-emerald-300" title={tr('foundry.subsumed', 'Subsumed')} />}
+                            </div>
+
+                            {/* Body: item picture + part tiles */}
+                            <div className="flex items-center gap-3 px-3 py-2.5 flex-1">
+                              <div className="w-[100px] h-[100px] flex items-center justify-center flex-shrink-0">
                                 {item.image ?
-                                  <img src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
-                                  <div className="w-10 h-10 rounded bg-white/5" />
+                                  <img src={item.image} alt="" className="max-w-full max-h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]" onError={handleImgError} /> :
+                                  <div className="w-12 h-12 rounded bg-white/5" />
                                 }
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex justify-between items-start gap-2">
-                                  <div className="flex items-start gap-1.5 min-w-0">
-                                    <button
-                                      onClick={() => toggleFavorite(item.uniqueName)}
-                                      title={tr('foundry.f_favorite', 'Favorite')}
-                                      className={`mt-0.5 flex-shrink-0 transition-colors ${favorites.has(item.uniqueName) ? 'text-yellow-400' : 'text-kronos-dim/50 hover:text-kronos-text'}`}>
-                                      <Star size={15} fill={favorites.has(item.uniqueName) ? 'currentColor' : 'none'} />
-                                    </button>
-                                    <p className="text-[15px] font-semibold text-kronos-text leading-snug">{item.baseName}</p>
-                                  </div>
-                                  {canBuild &&
-                                    <span className={`shrink-0 ${pill(GOOD)}`}><Check size={12} />{t('ui.inventory.ready')}</span>
-                                  }
-                                </div>
-                                {(item.buildTime > 0 || item.buildPrice > 0) &&
-                                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[12px] text-kronos-dim">
-                                    {item.buildPrice > 0 &&
-                                      <span className="flex items-center gap-1" title={t('inventory.credit_cost')}><Coins size={12} className="text-yellow-500/80" />{item.buildPrice.toLocaleString()}</span>
-                                    }
-                                    {item.buildTime > 0 &&
-                                      <span className="flex items-center gap-1" title={t('inventory.build_time')}><Clock size={12} />{formatFoundryTime(item.buildTime)}</span>
-                                    }
-                                  </div>
-                                }
-                                <div className="flex flex-wrap gap-1.5 mt-2.5">
-                                  {item.masteryReq > 0 && <span className={pill(NEUTRAL)}>MR {item.masteryReq}</span>}
-                                  {item.vaulted === true && <span className={pill('bg-amber-500/15 text-amber-300 ring-1 ring-inset ring-amber-500/40')}>{tr('foundry.f_vaulted', 'Vaulted')}</span>}
-                                  {item.incarnon && <span className={pill(MASTERED)}>{tr('foundry.f_incarnon', 'Incarnon')}</span>}
-                                  {item.subsumed && <span className={pill(GOOD)}>{tr('foundry.subsumed', 'Subsumed')}</span>}
-                                  <span className={pill(item.bpCount > 0 ? GOOD : BAD)}>{t('inventory.blueprint')} {item.bpCount}</span>
-                                  <span className={pill(item.fullItemOwned ? INFO : NEUTRAL)}>{t('inventory.crafted')} {item.ownedCount || 0}</span>
-                                  {item.hasMastery &&
-                                    <span className={pill(item.isMastered ? MASTERED : NEUTRAL)}>{item.isMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}</span>
-                                  }
-                                </div>
+                              <div className="grid grid-cols-3 gap-2 ml-auto">
+                                {item.ingredients.map((ing, i) => {
+                                  const have = Number(ing.have ?? 0), need = Number(ing.need ?? 1);
+                                  const met = have >= need;
+                                  const bpOnly = ing.isComponent && !met && ing.bpOwned > 0;
+                                  const showCount = have > 0 || need > 1;
+                                  const ingNorm = ing.itemType ? ing.itemType.replace('/StoreItems/', '/') : '';
+                                  const src = dropIndex?.[ingNorm] || dropIndex?.['display:' + (ing.name || '').toLowerCase().trim()] || [];
+                                  const seen = new Set();
+                                  const sources = src.filter((s) => {
+                                    const k = s.type + ':' + (s.relicName || s.relicManifest || s.nodeName || s.enemyName || s.bountyLevel || s.sourceName || '');
+                                    if (seen.has(k)) return false;
+                                    seen.add(k);
+                                    return true;
+                                  }).slice(0, 5);
+                                  return (
+                                    <Tooltip
+                                      key={i}
+                                      position="top"
+                                      content={
+                                        <div className="min-w-[180px] max-w-[260px] space-y-1">
+                                          <p className="text-[12px] font-semibold text-kronos-text">{ing.name}</p>
+                                          <p className={`text-[11px] tabular-nums ${met ? 'text-green-300' : 'text-red-300'}`}>
+                                            {have.toLocaleString()} / {need.toLocaleString()}{ing.isComponent && ing.bpOwned > 0 ? ` · ${ing.bpOwned} blueprint${ing.bpOwned > 1 ? 's' : ''}` : ''}
+                                          </p>
+                                          {ing.subIngredients?.length > 0 && ing.bpOwned > 0 &&
+                                            <div className="pt-1 space-y-0.5">
+                                              <p className="text-[10px] font-semibold text-kronos-accent">{t('ui.inventory.requires')}</p>
+                                              {ing.subIngredients.map((sub, si) =>
+                                                <p key={si} className={`text-[11px] ${sub.have >= sub.need ? 'text-green-300' : 'text-red-300'}`}>{sub.name} {sub.have}/{sub.need}</p>
+                                              )}
+                                            </div>
+                                          }
+                                          {sources.length > 0 &&
+                                            <div className="pt-1 space-y-0.5">
+                                              <p className="text-[10px] font-semibold text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
+                                              {sources.map((s, si) =>
+                                                <p key={si} className="text-[11px] text-kronos-text leading-tight">
+                                                  {s.type === 'relic' ? `${s.relicName || s.relicManifest}${s.rarity ? ` (${s.rarity.charAt(0) + s.rarity.slice(1).toLowerCase()})` : ''}` :
+                                                    s.type === 'mission' ? `${s.nodeName}${s.rotation ? ` · Rot ${s.rotation}` : ''}` :
+                                                      s.type === 'enemy' ? s.enemyName :
+                                                        s.type === 'bounty' ? `${s.bountyLevel}${s.rotation ? ` · Rot ${s.rotation}` : ''}` :
+                                                          (s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type)}
+                                                  {typeof s.chance === 'number' ? <span className="text-kronos-dim ml-1">{(s.chance * 100).toFixed(1)}%</span> : null}
+                                                </p>
+                                              )}
+                                            </div>
+                                          }
+                                        </div>
+                                      }>
+                                      <div className={`relative w-12 h-12 rounded-lg flex items-center justify-center p-1 ring-1 ring-inset cursor-help
+                                        ${met ? 'bg-black/35 ring-amber-200/25' : 'bg-black/20 ring-white/[0.06]'}`}>
+                                        {ing.image ?
+                                          <img src={ing.image} alt="" className={`max-w-full max-h-full object-contain ${met ? '' : 'opacity-40'}`} onError={handleImgError} /> :
+                                          <div className="w-6 h-6 rounded bg-white/5" />
+                                        }
+                                        {bpOnly &&
+                                          <span className="absolute -top-1.5 -left-1.5 h-4 px-1 rounded bg-sky-400 text-[9px] font-bold leading-4 text-black" title="You own the blueprint">BP</span>
+                                        }
+                                        {showCount &&
+                                          <span className={`absolute -bottom-1.5 -right-1.5 min-w-[18px] h-4 px-1 rounded bg-kronos-bg ring-1 ring-inset text-[10px] font-semibold leading-4 text-center tabular-nums
+                                            ${met ? 'text-green-300 ring-green-500/40' : 'text-red-300 ring-red-500/40'}`}>
+                                            {compactCount(have)}
+                                          </span>
+                                        }
+                                      </div>
+                                    </Tooltip>
+                                  );
+                                })}
                               </div>
                             </div>
 
-                            {/* Ingredients */}
-                            {item.ingredients.length > 0 &&
-                              <div className="grid gap-2 px-3.5 pb-3.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-                                {item.ingredients.map((ing, i) => {
-                                  const met = ing.have >= ing.need;
-                                  const hasSubIngredients = ing.isComponent && ing.bpOwned > 0 && ing.subIngredients && ing.subIngredients.length > 0;
-                                  const ingNorm = ing.itemType ? ing.itemType.replace('/StoreItems/', '/') : '';
-                                  const ingSourcesRaw = dropIndex?.[ingNorm] || dropIndex?.['display:' + (ing.name || '').toLowerCase().trim()] || [];
-                                  const ingDedupKey = (s) => {
-                                    if (s.type === 'mission') return 'm:' + s.nodeName + '|' + (s.rotation || '');
-                                    if (s.type === 'relic') return 'r:' + (s.relicName || s.relicManifest);
-                                    if (s.type === 'enemy') return 'e:' + s.enemyName;
-                                    if (s.type === 'bounty') return 'b:' + s.bountyLevel + '|' + (s.rotation || '') + '|' + (s.stage || '');
-                                    return 'o:' + (s.syndicateName || s.objectiveName || s.keyName || s.sourceName || s.type);
-                                  };
-                                  const ingSeen = {};
-                                  const ingSources = ingSourcesRaw.filter((s) => { const k = ingDedupKey(s); if (ingSeen[k]) return false; ingSeen[k] = true; return true; });
-                                  const hasDropSources = ingSources.length > 0;
-
-                                  const ingredientContent =
-                                    <div
-                                      className={`flex flex-col items-center justify-center gap-1 p-2.5 h-full rounded-lg ring-1 ring-inset ${met ? 'bg-green-500/10 ring-green-500/30' : 'bg-black/20 ring-kronos-border'} relative group ${hasSubIngredients ? 'cursor-help' : ''}`}>
-
-                                      <div className="w-12 h-12 flex items-center justify-center flex-shrink-0 relative">
-                                        {ing.image ?
-                                          <img src={ing.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
-                                          <div className="w-7 h-7 rounded bg-white/5" />
-                                        }
-                                        {ing.isComponent && ing.bpOwned > 0 &&
-                                          <div className={`absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center ${ing.bpReady ? 'bg-green-500' : 'bg-red-500'}`}>
-                                            {ing.bpReady ? <Check size={10} className="text-black" /> : <X size={10} className="text-white" />}
-                                          </div>
-                                        }
-                                      </div>
-                                      <p className="text-[12px] text-kronos-dim text-center leading-tight w-full line-clamp-2">{ing.name}</p>
-                                      <span className={`text-[12px] font-semibold tabular-nums ${met ? 'text-green-300' : 'text-red-300'}`}>
-                                        {Number(ing.have ?? 0).toLocaleString()}/{Number(ing.need ?? 0).toLocaleString()}{ing.isComponent && ing.bpOwned > 0 && ` (${ing.bpOwned} BP${ing.bpOwned > 1 ? 's' : ''})`}
-                                      </span>
-                                      {hasDropSources &&
-                                        <Tooltip
-                                          position="bottom"
-                                          content={
-                                            <div className="max-w-[260px] max-h-[200px] overflow-y-auto space-y-1">
-                                              <p className="text-[11px] font-semibold text-kronos-accent">{t('ui.inventory.drop_sources')}</p>
-                                              {ingSources.filter((s) => s.type === 'mission').slice(0, 4).map((s, si) =>
-                                                <p key={`m-${si}`} className="text-[11px] text-kronos-text leading-tight">
-                                                  {s.nodeName}{s.rotation ? ` (Rot ${s.rotation})` : ''}
-                                                  {s.chance ? <span className="text-kronos-dim ml-1">{(s.chance * 100).toFixed(1)}%</span> : ''}
-                                                </p>
-                                              )}
-                                              {ingSources.filter((s) => s.type === 'relic').slice(0, 4).map((s, si) =>
-                                                <p key={`r-${si}`} className="text-[11px] text-kronos-text leading-tight">{s.relicName || s.relicManifest} ({s.rarity ? s.rarity.charAt(0).toUpperCase() + s.rarity.slice(1).toLowerCase() : ''})</p>
-                                              )}
-                                              {ingSources.filter((s) => s.type === 'enemy').slice(0, 3).map((s, si) =>
-                                                <p key={`e-${si}`} className="text-[11px] text-kronos-text leading-tight">
-                                                  {s.enemyName}{s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}
-                                                </p>
-                                              )}
-                                              {ingSources.filter((s) => s.type === 'bounty').slice(0, 3).map((s, si) =>
-                                                <p key={`b-${si}`} className="text-[11px] text-kronos-text leading-tight">
-                                                  {s.bountyLevel}{s.rotation ? ` Rot ${s.rotation}` : ''}
-                                                  {s.chance ? <span className="text-kronos-dim ml-1">{typeof s.chance === 'number' ? (s.chance * 100).toFixed(1) : s.chance}%</span> : ''}
-                                                </p>
-                                              )}
-                                            </div>
-                                          }>
-                                          <span className="text-[10px] font-medium text-kronos-dim/60 cursor-help hover:text-kronos-accent transition-colors">{t('ui.inventory.sources')}</span>
-                                        </Tooltip>
-                                      }
-                                    </div>;
-
-                                  if (hasSubIngredients) {
-                                    return (
-                                      <Tooltip
-                                        key={i}
-                                        position="top"
-                                        content={
-                                          <div className="min-w-[200px]">
-                                            <p className="text-[11px] font-semibold text-kronos-accent mb-2">{t('ui.inventory.requires')}</p>
-                                            <div className="space-y-1">
-                                              {ing.subIngredients.map((sub, si) => {
-                                                const subMet = sub.have >= sub.need;
-                                                return (
-                                                  <div key={si} className="flex items-center gap-2 text-[11px]">
-                                                    <div className="w-6 h-6 flex-shrink-0">
-                                                      {sub.image ? <img src={sub.image} alt="" className="max-w-full max-h-full object-contain" /> : <div className="w-4 h-4 bg-white/10 rounded" />}
-                                                    </div>
-                                                    <span className={`flex-1 ${subMet ? 'text-green-300' : 'text-red-300'}`}>{sub.name}</span>
-                                                    <span className="tabular-nums">{sub.have}/{sub.need}</span>
-                                                  </div>);
-                                              })}
-                                            </div>
-                                          </div>
-                                        }>
-                                        {ingredientContent}
-                                      </Tooltip>);
-                                  }
-
-                                  return <div key={i} className="h-full">{ingredientContent}</div>;
-                                })}
-                              </div>
-                            }
+                            {/* Footer: mastery, vaulted, owned, MR */}
+                            <div className="flex items-center gap-2.5 px-3 py-2 border-t border-white/[0.06] bg-black/10 text-xs">
+                              {item.hasMastery &&
+                                <span
+                                  title={item.isMastered ? t('ui.comp.mastered') : t('ui.inventory.badge_unmastered')}
+                                  className={`w-6 h-6 rounded-full flex items-center justify-center ring-1 ring-inset
+                                    ${item.isMastered ? 'bg-amber-400/20 ring-amber-300/60 shadow-[0_0_10px_rgba(251,191,36,0.25)]' : 'bg-black/20 ring-white/10'}`}>
+                                  {uiPath ?
+                                    <span className="w-4 h-4" style={maskStyle(convertFileSrc(`${uiPath}/IconMastery.png`), item.isMastered ? '#fcd34d' : 'rgba(255,255,255,0.28)')} /> :
+                                    <span className={`w-2 h-2 rounded-full ${item.isMastered ? 'bg-amber-300' : 'bg-white/25'}`} />}
+                                </span>
+                              }
+                              {item.vaulted === true && <Archive size={15} className="text-amber-300/80" title={tr('foundry.f_vaulted', 'Vaulted')} />}
+                              {canBuild && <span className="inline-flex items-center gap-1 text-emerald-300 font-medium"><Hammer size={13} />{t('ui.inventory.ready')}</span>}
+                              {item.fullItemOwned && <span className="inline-flex items-center gap-1 text-kronos-text/85"><CheckCircle2 size={14} />{tr('mastery.owned', 'Owned')}</span>}
+                              {item.masteryReq > 0 && <span className="ml-auto text-kronos-dim">MR <span className="text-kronos-text font-semibold">{item.masteryReq}</span></span>}
+                            </div>
                           </div>);
                       })}
-                    </div>
-                    {visibleCount < filteredCraftable.length &&
-                      <div className="flex justify-center pt-5 pb-8">
-                        <button
-                          onClick={() => setVisibleCount((prev) => prev + 24)}
-                          className="w-full py-2.5 rounded-lg text-[13px] font-medium bg-kronos-surface hover:bg-kronos-surface-hover ring-1 ring-inset ring-kronos-border text-kronos-text transition-colors">
-                          {tr('foundry.show_more', 'Show more')} · {filteredCraftable.length - visibleCount} {tr('foundry.left', 'left')}
-                        </button>
-                      </div>
-                    }
+                    </FitGrid>
                   </>
           }
       </div>

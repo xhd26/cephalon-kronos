@@ -22,6 +22,7 @@ import { useUi } from '../contexts/UiContext'
 import { resolveGameTerm } from '../lib/gameTerm'
 import { PageLayout, MonitorState } from '../components/UI';
 import { useTr } from '../components/shell/shellUtils';
+import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
 import { X, Check, Circle, CheckCircle2, Zap, Gem, ShoppingBag, Swords, Globe2, Sparkles } from 'lucide-react';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -88,6 +89,7 @@ export default function Mastery() {
   const [wayTab, setWayTab] = useState('easy');
   const [wayCount, setWayCount] = useState(30);
   const [hoverXP, setHoverXP] = useState(0);
+  const cardSize = useGridSize('grid_size_v2.mastery');
 
   const handleImgError = useCallback((e) => {
     if (e.target.dataset.wfFallback === 'true') return;
@@ -455,6 +457,8 @@ export default function Mastery() {
               <h2 className="text-[20px] font-semibold tracking-tight text-kronos-text">{tr('mastery.best_ways', 'Best ways to gain mastery')}</h2>
               <p className="text-xs text-kronos-dim">{WAY_TABS.find((w) => w.id === wayTab)?.hint}</p>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+            <GridSizeControl size={cardSize} />
             <div className="flex items-center gap-1 p-1 bg-black/20 rounded-lg ring-1 ring-inset ring-kronos-border">
               {WAY_TABS.map((w) =>
                 <button
@@ -468,6 +472,7 @@ export default function Mastery() {
                 </button>
               )}
             </div>
+            </div>
           </div>
 
           {ways.length === 0 ?
@@ -475,17 +480,18 @@ export default function Mastery() {
               {tr('mastery.nothing_here', 'Nothing left here. Nice work.')}
             </div> :
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3" onMouseLeave={() => setHoverXP(0)}>
-                {ways.slice(0, wayCount).map(({ item, xpLeft, catLabel }) => {
+              <div onMouseLeave={() => setHoverXP(0)}>
+              <FitGrid base={306} k={cardSize.k} gap={12}>
+                {ways.map(({ item, xpLeft, catLabel }) => {
                   const set = wayTab === 'relics' ? relicSet(item) : null;
                   return (
                     <div
                       key={item.unique_name || item.name}
                       onMouseEnter={() => setHoverXP(xpLeft)}
-                      className="flex items-center gap-3 p-3 rounded-xl bg-kronos-surface ring-1 ring-inset ring-kronos-border hover:bg-kronos-surface-hover hover:ring-kronos-accent/40 transition-colors">
-                      <div className="relative w-16 h-16 rounded-lg bg-black/20 flex items-center justify-center flex-shrink-0 p-1">
+                      className="card-rim flex items-center gap-3.5 p-3.5 rounded-xl bg-kronos-surface bg-gradient-to-b from-amber-200/[0.07] to-transparent hover:bg-kronos-surface-hover">
+                      <div className="relative w-20 h-20 rounded-lg bg-black/20 flex items-center justify-center flex-shrink-0 p-1">
                         {item.image ?
-                          <img src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
+                          <img src={item.image} alt="" loading="lazy" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
                           <div className="w-8 h-8 rounded bg-white/5" />
                         }
                         <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-px rounded-md bg-kronos-bg ring-1 ring-kronos-accent/50 text-[10px] font-semibold text-kronos-accent tabular-nums whitespace-nowrap">
@@ -493,7 +499,7 @@ export default function Mastery() {
                         </span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-semibold text-kronos-text truncate">{item.name}</p>
+                        <p className="text-[16px] font-semibold text-kronos-text truncate">{item.name}</p>
                         <p className="text-xs text-kronos-dim truncate">
                           {item.owned ?
                             `${tr('mastery.level', 'Level')} ${item.rank ?? 0}/${item.max_rank ?? 30}` :
@@ -511,14 +517,8 @@ export default function Mastery() {
                     </div>
                   );
                 })}
+              </FitGrid>
               </div>
-              {wayCount < ways.length &&
-                <button
-                  onClick={() => setWayCount((n) => n + 30)}
-                  className="mt-4 w-full py-2.5 rounded-lg text-[13px] font-medium bg-kronos-surface hover:bg-kronos-surface-hover ring-1 ring-inset ring-kronos-border text-kronos-text transition-colors">
-                  {tr('foundry.show_more', 'Show more')} · {ways.length - wayCount} {tr('foundry.left', 'left')}
-                </button>
-              }
             </>
           }
         </div>

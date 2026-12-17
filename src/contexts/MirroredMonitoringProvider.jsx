@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { ARBI_GRADE_BY_NODE } from '../lib/arbiSchedule'
 import { invoke } from '@tauri-apps/api/core'
 import { parseInventory } from '../lib/inventoryParser'
 import { loadLocale } from '../lib/i18n'
@@ -679,7 +680,7 @@ export default function MirroredMonitoringProvider({ children }) {
     dict, suppDict, archimedeaMap, EC, ERg, ES, ENW, ENWRawRewards,
     ExportImages, ExportTextIcons, masteryProgress,
     EI, nameToImage, uniqueNameToName, globalRewardPool, dropIndex,
-    arbyTiers: ARBY_TIERS,
+    arbyTiers: ARBI_GRADE_BY_NODE,
     setAutoStart, startMonitoring: startMonitoringFn,
     stopMonitoring: stopMonitoringFn, manualRefresh: async () => {
       const wasMonitoring = intervalRef.current !== null

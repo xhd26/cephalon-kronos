@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { ARBI_GRADE_BY_NODE } from '../lib/arbiSchedule'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { parseInventory } from '../lib/inventoryParser'
 import { buildTestInventory } from '../lib/testInventory'
@@ -471,7 +472,7 @@ export function MonitoringProvider({ children }) {
   // Wire up helpers for notificationManager.js and populate checklist tasks
   // (minimal id/label so the dropdown works even before visiting Checklist page)
   useEffect(() => {
-    window.__KRONOS_NOTIF_HELPERS = { getCurrentArby, getUpcomingArbies, ARBY_TIERS, resolveNode }
+    window.__KRONOS_NOTIF_HELPERS = { getCurrentArby, getUpcomingArbies, ARBY_TIERS: ARBI_GRADE_BY_NODE, resolveNode }
     window.__checklistTasks = [
       { id: 'baro', label: "Baro Ki'Teer", labelKey: 'ui.dashboard.baro_kiteer' },
       { id: 'sortie', label: 'Sortie', labelKey: 'ui.dashboard.sortie' },
@@ -1261,7 +1262,7 @@ export function MonitoringProvider({ children }) {
   return (
     <MonitoringContext.Provider value={{
       exportData, spIncursions, arbys, archonModifiers, arbitrationModifiers,
-      dict, suppDict, EC, ERg, EI, nameToImage, uniqueNameToName, ES, ENW, ENWRawRewards, ExportImages, ExportTextIcons, arbyTiers: ARBY_TIERS, dropIndex,
+      dict, suppDict, EC, ERg, EI, nameToImage, uniqueNameToName, ES, ENW, ENWRawRewards, ExportImages, ExportTextIcons, arbyTiers: ARBI_GRADE_BY_NODE, dropIndex,
       isMonitoring, monitorResult, autoStart, setAutoStart, lastUpdate, nextRetryAt, rawInventory, inventoryData, isInventoryLoading, worldState, setWorldState, statusText,
       isTestInventory, loadTestInventory, clearTestInventory,
       masteryProgress, allPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, refreshPrices,

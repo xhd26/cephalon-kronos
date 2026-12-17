@@ -1120,7 +1120,7 @@ export default function SettingsScreen() {
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            {themes.map((t) =>
+            {themes.filter((t) => !t.group).map((t) =>
             <button
               key={t.id}
               onClick={() => setTheme(t.id)}
@@ -1141,6 +1141,32 @@ export default function SettingsScreen() {
                 <span className="relative text-xs font-bold uppercase tracking-tight leading-tight" style={{ color: 'var(--color-accent)' }}>
                   {t.name}
                 </span>
+              </button>
+            )}
+          </div>
+        </Card>
+
+        {/* App themes: palettes inspired by popular apps */}
+        <Card glow className="p-4">
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-2">
+              <Palette className="text-kronos-accent" size={20} />
+              <h2 className="text-lg font-semibold tracking-tight">{tr('settings.app_themes', 'App themes')}</h2>
+            </div>
+          </div>
+          <p className="text-xs text-kronos-dim mb-4">{tr('settings.app_themes_desc', 'Colour schemes inspired by popular apps. Colours only, no logos.')}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {themes.filter((t) => t.group === 'apps').map((t) =>
+              <button
+                key={t.id}
+                onClick={() => setTheme(t.id)}
+                data-theme={t.id}
+                title={t.name}
+                className={`min-h-[56px] px-3 py-2 rounded-lg border transition-all duration-200 flex items-center gap-2.5 text-left
+                  ${theme === t.id ? 'border-white ring-2 ring-white/30 scale-[1.02]' : 'border-white/5 hover:border-white/20 hover:scale-[1.01]'}`}
+                style={{ backgroundColor: 'var(--color-bg)' }}>
+                <span className="w-6 h-6 rounded-md flex-shrink-0 ring-1 ring-white/10" style={{ background: 'linear-gradient(135deg, var(--color-accent) 0 55%, var(--color-accent-secondary) 55%)' }} />
+                <span className="text-[13px] font-semibold leading-tight" style={{ color: 'var(--color-text)' }}>{t.name}</span>
               </button>
             )}
           </div>
