@@ -1,35 +1,34 @@
-// Top bar of the main window: app name on the left, live status on the right
-// (inventory sync, log scanner, update notice) and the world-panel toggle.
+// Slim top bar: app name on the left; live status (inventory sync, log scanner),
+// update notice and the world-panel toggle on the right. It sits on the shell
+// background, above the floating panels.
 
 import { PanelRightClose, PanelRightOpen, Download } from 'lucide-react';
 import { useUi } from '../../contexts/UiContext';
-import { formatLastUpdate } from '../../lib/warframeUtils';
 import { useTr } from './shellUtils';
 
 const SYNC_DOT = {
-  success: 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]',
-  cached: 'bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]',
-  error: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]',
+  success: 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.7)]',
+  cached: 'bg-yellow-500 shadow-[0_0_6px_rgba(234,179,8,0.7)]',
+  error: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]',
 };
 
 const SCANNER_DOT = {
-  active: 'bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.6)]',
-  waiting: 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)] animate-pulse',
-  stale_offset: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]',
+  active: 'bg-blue-400 shadow-[0_0_6px_rgba(96,165,250,0.7)]',
+  waiting: 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.7)] animate-pulse',
+  stale_offset: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]',
 };
 
-function StatusPill({ dotClass, label, detail, title }) {
+function Status({ dotClass, label, title }) {
   return (
-    <div title={title} className="flex items-center gap-2 h-7 px-2.5 rounded-md bg-white/[0.03] border border-white/5">
+    <div title={title} className="flex items-center gap-2 h-8 px-3 rounded-lg bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dotClass || 'bg-gray-600'}`} />
-      <span className="text-[11px] font-bold uppercase tracking-wider text-kronos-text/90 whitespace-nowrap">{label}</span>
-      {detail && <span className="text-[11px] text-kronos-dim font-mono whitespace-nowrap">{detail}</span>}
+      <span className="text-[13px] text-kronos-text/85 whitespace-nowrap">{label}</span>
     </div>
   );
 }
 
 export default function TopBar({
-  uiIcon, lastUpdate, monitorResult, scannerStatus, updateAvailable,
+  uiIcon, monitorResult, scannerStatus, updateAvailable,
   onOpenSettings, worldPanelOpen, onToggleWorldPanel,
 }) {
   const { t } = useUi();
@@ -44,32 +43,25 @@ export default function TopBar({
     scannerStatus === 'stale_offset' ? t('scanner.stale') : t('scanner.idle');
 
   return (
-    <header className="h-12 flex-shrink-0 flex items-center justify-between gap-4 px-3 glass-panel border-0 border-b border-white/5 z-50">
+    <header className="h-12 flex-shrink-0 flex items-center justify-between gap-4 px-4 z-50">
       {/* Brand */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="w-8 h-8 flex-shrink-0 rounded-md overflow-hidden flex items-center justify-center">
+        <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center">
           {uiIcon('IconKronos.png') && <img src={uiIcon('IconKronos.png')} alt="" className="w-full h-full object-contain" />}
         </div>
-        <span className="text-sm font-black uppercase tracking-[0.2em] text-kronos-text whitespace-nowrap">Cephalon Kronos</span>
+        <span className="text-[17px] font-semibold tracking-tight text-kronos-text whitespace-nowrap">Cephalon Kronos</span>
       </div>
 
       {/* Status + controls */}
       <div className="flex items-center gap-2 min-w-0">
-        <StatusPill
-          dotClass={SYNC_DOT[monitorResult]}
-          label={tr('shell.inventory', 'Inventory')}
-          detail={lastUpdate ? formatLastUpdate(lastUpdate) : null}
-          title={syncText} />
-        <StatusPill
-          dotClass={SCANNER_DOT[scannerStatus]}
-          label={tr('shell.log_scanner', 'Log scanner')}
-          title={scannerText} />
+        <Status dotClass={SYNC_DOT[monitorResult]} label={tr('shell.inventory', 'Inventory')} title={syncText} />
+        <Status dotClass={SCANNER_DOT[scannerStatus]} label={tr('shell.log_scanner', 'Log scanner')} title={scannerText} />
 
         {updateAvailable &&
           <button
             onClick={onOpenSettings}
-            className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-kronos-accent/15 text-kronos-accent border border-kronos-accent/30 hover:bg-kronos-accent/25 transition-colors text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
-            <Download size={13} />
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40 hover:bg-kronos-accent/30 transition-colors text-[13px] whitespace-nowrap">
+            <Download size={14} />
             {tr('shell.update_available', 'Update available')}
           </button>
         }
@@ -77,8 +69,8 @@ export default function TopBar({
         <button
           onClick={onToggleWorldPanel}
           title={worldPanelOpen ? tr('shell.hide_world_panel', 'Hide timers') : tr('shell.show_world_panel', 'Show timers')}
-          className={`h-8 w-8 flex items-center justify-center rounded-md transition-colors
-            ${worldPanelOpen ? 'text-kronos-accent bg-kronos-accent/10' : 'text-kronos-dim hover:text-kronos-text hover:bg-white/5'}`}>
+          className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors
+            ${worldPanelOpen ? 'text-kronos-text bg-white/[0.06]' : 'text-kronos-dim hover:text-kronos-text hover:bg-white/[0.06]'}`}>
           {worldPanelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
         </button>
       </div>

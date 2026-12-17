@@ -1,15 +1,17 @@
-// Right-hand world panel: always-visible timers next to every screen.
+// Right-hand world panel, always visible beside every screen.
 //
-// Tab "Timers": Baro Ki'Teer, open-world cycles, daily reset, arbitration.
+// Tab "Timers": Baro Ki'Teer and arbitration cards, daily reset, then a grid
+// of open-world cycle cards with live countdowns.
 // Tab "Fissures": active void fissures, filterable by normal / Steel Path / storm.
 // Data comes from the shared MonitoringContext worldstate; nothing is fetched here.
 
 import { useEffect, useMemo, useState } from 'react';
+import { Globe2, RotateCcw } from 'lucide-react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useUi } from '../../contexts/UiContext';
 import { useMonitoring } from '../../contexts/MonitoringContext';
 import { resolveGameTerm } from '../../lib/gameTerm';
-import { resolveNode, timeRemaining } from '../../lib/warframeUtils';
+import { resolveNode } from '../../lib/warframeUtils';
 import { getCurrentArby } from '../../lib/arbitration';
 import { useTr } from './shellUtils';
 
@@ -22,13 +24,27 @@ const GRADE_COLORS = {
   F: 'bg-red-900 text-white',
 };
 
-function toDate(v) {
+function toMs(v) {
   if (!v) return null;
-  if (typeof v === 'object' && v.$date) return new Date(parseInt(v.$date.$numberLong, 10));
-  return new Date(v);
+  if (typeof v === 'object' && v.$date) return parseInt(v.$date.$numberLong, 10);
+  const ms = new Date(v).getTime();
+  return Number.isNaN(ms) ? null : ms;
 }
 
-// Re-render on an interval so countdowns move without new worldstate data.
+// "2d 4h" over a day, otherwise "1h 29m 31s" / "17m 33s" / "45s".
+function countdown(expiry, now) {
+  const end = toMs(expiry);
+  if (end == null) return '';
+  let s = Math.max(0, Math.floor((end - now) / 1000));
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
 function useNow(ms) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -38,39 +54,72 @@ function useNow(ms) {
   return now;
 }
 
-function Section({ icon, title, right, children }) {
-  return (
-    <section className="px-3 py-3 border-b border-white/5">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {icon && <img src={icon} alt="" className="w-4 h-4 object-contain flex-shrink-0" />}
-          <h3 className="text-[11px] font-black uppercase tracking-[0.15em] text-kronos-dim truncate">{title}</h3>
-        </div>
-        {right}
+// "SURVIVAL" / "joy" → "Survival" / "Joy".
+function titleCase(s) {
+  if (!s || typeof s !== 'string') return s;
+  return s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+}
+
+const CARD = 'rounded-lg bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]';
+
+function Thumb({ src, round = false }) {
+  if (!src) {
+    return (
+      <div className={`w-8 h-8 flex-shrink-0 bg-black/30 flex items-center justify-center text-kronos-accent ${round ? 'rounded-full' : 'rounded-md'}`}>
+        <Globe2 size={18} />
       </div>
-      {children}
-    </section>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      className={`w-8 h-8 flex-shrink-0 object-cover bg-black/30 ${round ? 'rounded-full' : 'rounded-md'}`}
+      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
   );
 }
 
-function Row({ label, value, time, highlight = false }) {
+// Big card for the top row (Baro, arbitration).
+function FeatureCard({ icon, title, sub, line, right }) {
   return (
-    <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-kronos-panel/40 hover:bg-white/[0.04] transition-colors">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-kronos-text truncate">{label}</p>
-        {value && <p className={`text-[11px] font-bold uppercase leading-tight truncate ${highlight ? 'text-kronos-accent' : 'text-kronos-dim'}`}>{value}</p>}
+    <div className={`${CARD} p-2.5 flex items-center gap-2.5 min-w-0`}>
+      <Thumb src={icon} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-1">
+          <p className="text-[13px] font-semibold text-kronos-text truncate">{title}</p>
+          {right}
+        </div>
+        {sub && <p className="text-xs text-kronos-dim truncate">{sub}</p>}
+        <p className="text-xs text-kronos-dim tabular-nums truncate">{line}</p>
       </div>
-      {time && <span className="text-xs font-mono text-kronos-text/80 flex-shrink-0">{time}</span>}
     </div>
   );
 }
 
-function TabButton({ active, onClick, children }) {
+function CycleCard({ icon, name, state, time, wide = false }) {
+  return (
+    <div className={`${CARD} p-2.5 flex flex-col gap-2 min-w-0 ${wide ? 'col-span-2' : ''}`}>
+      <div className="flex items-center gap-2 min-w-0">
+        <Thumb src={icon} round />
+        <p className="text-[13px] font-semibold text-kronos-text truncate">{name}</p>
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] text-kronos-accent truncate">{state}</span>
+        <span className="text-[13px] font-medium text-kronos-text tabular-nums whitespace-nowrap">{time}</span>
+      </div>
+    </div>
+  );
+}
+
+function TabPill({ active, onClick, icon, children }) {
   return (
     <button
       onClick={onClick}
-      className={`flex-1 h-10 text-[11px] font-black uppercase tracking-[0.15em] border-b-2 transition-colors
-        ${active ? 'border-kronos-accent text-kronos-text' : 'border-transparent text-kronos-dim hover:text-kronos-text'}`}>
+      className={`flex-1 h-9 flex items-center justify-center gap-2 rounded-lg text-[13px] font-medium transition-colors
+        ${active ?
+          'bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40' :
+          'text-kronos-dim hover:text-kronos-text hover:bg-white/[0.05]'}`}>
+      {icon}
       {children}
     </button>
   );
@@ -82,7 +131,7 @@ export default function WorldPanel({ iconsPath }) {
   const { worldState: ws, arbys, ERg, dict, arbyTiers } = useMonitoring();
   const [tab, setTab] = useState('timers');
   const [fissureKind, setFissureKind] = useState('normal');
-  const now = useNow(30_000);
+  const now = useNow(1000);
 
   const icon = (name) => iconsPath ? convertFileSrc(`${iconsPath}/${name}.png`) : null;
 
@@ -100,91 +149,106 @@ export default function WorldPanel({ iconsPath }) {
     Envy: t('ui.dashboard.timer_envy'),
     Corpus: resolveGameTerm('/Lotus/Language/Game/Faction_CorpusUC', locale),
     Grineer: resolveGameTerm('/Lotus/Language/Game/Faction_GrineerUC', locale),
-  }[raw] ?? raw);
+  }[raw] ?? titleCase(raw));
 
   const cycles = [
-    { key: 'cetus', label: resolveGameTerm('/Lotus/Language/Locations/CetusHub', locale), data: ws?.cetusCycle, state: (d) => stateLabel(d.state) },
-    { key: 'vallis', label: resolveGameTerm('/Lotus/Language/Locations/VenusLandscape', locale), data: ws?.vallisCycle, state: (d) => stateLabel(d.state) },
+    { key: 'earth', icon: null, label: tr('shell.earth', 'Earth'), data: ws?.earthCycle, state: (d) => stateLabel(d.state) },
+    { key: 'cetus', icon: 'IconPlainsOfEidolon', label: resolveGameTerm('/Lotus/Language/Locations/CetusHub', locale), data: ws?.cetusCycle, state: (d) => stateLabel(d.state) },
+    { key: 'vallis', icon: 'VallisLandscape', label: resolveGameTerm('/Lotus/Language/Locations/VenusLandscape', locale), data: ws?.vallisCycle, state: (d) => stateLabel(d.state) },
     {
-      key: 'cambion', label: resolveGameTerm('/Lotus/Language/InfestedMicroplanet/SolarMapDeimosLandscapeName', locale), data: ws?.cambionCycle,
+      key: 'cambion', icon: 'IconNecralisk', label: resolveGameTerm('/Lotus/Language/InfestedMicroplanet/SolarMapDeimosLandscapeName', locale), data: ws?.cambionCycle,
       state: (d) => typeof d.active === 'boolean' ? stateLabel(d.active ? 'Fass' : 'Vome') : stateLabel(d.active || d.state || '?'),
     },
-    { key: 'zariman', label: resolveGameTerm('/Lotus/Language/Zariman/ZarimanRegionName', locale), data: ws?.zarimanCycle, state: (d) => stateLabel(d.state) },
-    { key: 'duviri', label: resolveGameTerm('/Lotus/Language/Duviri/Duviri', locale), data: ws?.duviriCycle, state: (d) => stateLabel(d.state) },
+    { key: 'zariman', icon: 'MiniMapZariman', label: resolveGameTerm('/Lotus/Language/Zariman/ZarimanRegionName', locale), data: ws?.zarimanCycle, state: (d) => stateLabel(d.state) },
+    { key: 'duviri', icon: 'DuviriFragment', label: resolveGameTerm('/Lotus/Language/Duviri/Duviri', locale), data: ws?.duviriCycle, state: (d) => stateLabel(d.state) },
   ].filter((c) => c.data);
 
-  const dailyReset = new Date(new Date(now).setUTCHours(24, 0, 0, 0));
+  const dailyReset = new Date(now).setUTCHours(24, 0, 0, 0);
 
+  // Arbitration only changes hourly; recompute once a minute, not every tick.
+  const minute = Math.floor(now / 60000);
   const arby = useMemo(() => {
     const a = getCurrentArby(arbys, ERg);
     return a ? { ...a, grade: arbyTiers?.[a.node] || 'F' } : null;
-  }, [arbys, ERg, arbyTiers, now]);
+  }, [arbys, ERg, arbyTiers, minute]);
 
   const fissures = useMemo(() => {
     const all = [...(ws?.fissures || []), ...(ws?.voidStorms || [])];
     return all.filter((f) => {
-      const exp = toDate(f.expiry);
-      if (!exp || exp <= now) return false;
+      const exp = toMs(f.expiry);
+      if (exp == null || exp <= Date.now()) return false;
       if (fissureKind === 'normal') return !f.isStorm && !f.isHard;
       if (fissureKind === 'steel') return f.isHard && !f.isStorm;
       return f.isStorm;
     }).sort((a, b) => (a.tierNum ?? 0) - (b.tierNum ?? 0));
-  }, [ws, fissureKind, now]);
+  }, [ws, fissureKind, minute]);
 
   const baro = ws?.voidTrader;
 
   return (
-    <aside className="w-80 flex-shrink-0 h-full flex flex-col glass-panel border-0 border-l border-white/5 overflow-hidden">
-      <div className="flex flex-shrink-0 border-b border-white/5">
-        <TabButton active={tab === 'timers'} onClick={() => setTab('timers')}>{tr('shell.tab_timers', 'Timers')}</TabButton>
-        <TabButton active={tab === 'fissures'} onClick={() => setTab('fissures')}>{tr('shell.tab_fissures', 'Fissures')}</TabButton>
+    <aside className="w-[22rem] flex-shrink-0 h-full flex flex-col glass-panel rounded-xl border-white/[0.06] overflow-hidden">
+      <div className="flex gap-1 p-2 flex-shrink-0">
+        <TabPill active={tab === 'timers'} onClick={() => setTab('timers')} icon={<Globe2 size={16} />}>
+          {tr('shell.tab_timers', 'Timers & events')}
+        </TabPill>
+        <TabPill
+          active={tab === 'fissures'}
+          onClick={() => setTab('fissures')}
+          icon={icon('VoidTearIcon') ? <img src={icon('VoidTearIcon')} alt="" className="w-4 h-4 object-contain" /> : null}>
+          {tr('shell.tab_fissures', 'Fissures')}
+        </TabPill>
       </div>
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-2 pb-2">
         {!ws &&
-          <p className="px-4 py-6 text-xs text-kronos-dim italic">{t('ui.dashboard.loading_data')}</p>
+          <p className="px-2 py-6 text-sm text-kronos-dim">{t('ui.dashboard.loading_data')}</p>
         }
 
         {ws && tab === 'timers' &&
-          <>
-            {baro &&
-              <Section icon={icon('BaroKiTeerFlat')} title={resolveGameTerm('/Lotus/Language/G1Quests/VoidTraderName', locale)}>
-                <Row
-                  label={baro.node}
-                  value={baro.active ? tr('shell.baro_here', 'Here now') : tr('shell.baro_away', 'Arriving')}
-                  highlight={baro.active}
-                  time={timeRemaining(baro.active ? baro.expiry : baro.activation, t)} />
-              </Section>
-            }
-
-            <Section icon={icon('DailyTimerIcon')} title={t('ui.dashboard.world_timers')}>
-              <div className="space-y-1">
-                {cycles.map((c) =>
-                  <Row key={c.key} label={c.label} value={c.state(c.data)} highlight time={timeRemaining(c.data.expiry, t)} />
-                )}
-                <Row label={t('ui.dashboard.timers_daily_reset')} time={timeRemaining(dailyReset, t)} />
-              </div>
-            </Section>
-
-            <Section
-              icon={icon('EliteAlertIconSimple')}
-              title={t('ui.dashboard.arbitration')}
-              right={arby && <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${GRADE_COLORS[arby.grade] || GRADE_COLORS.F}`}>{arby.grade}</span>}>
-              {arby ?
-                <Row
-                  label={resolveNode(arby.node, dict, ERg, locale)}
-                  value={resolveNode(arby.type, dict, ERg, locale)}
-                  highlight
-                  time={timeRemaining(arby.ts + 3600000, t)} /> :
-                <p className="text-xs text-kronos-dim italic">{t('ui.dashboard.loading_data')}</p>
+          <div className="flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              {baro &&
+                <FeatureCard
+                  icon={icon('BaroKiTeerFlat')}
+                  title={resolveGameTerm('/Lotus/Language/G1Quests/VoidTraderName', locale)}
+                  line={baro.active ?
+                    tr('shell.baro_leaves', 'Leaves in {time}', { time: countdown(baro.expiry, now) }) :
+                    tr('shell.baro_arrives', 'Arrives in {time}', { time: countdown(baro.activation, now) })} />
               }
-            </Section>
-          </>
+              <FeatureCard
+                icon={icon('EliteAlertIconSimple')}
+                title={arby ? resolveNode(arby.node, dict, ERg, locale) : t('ui.dashboard.arbitration')}
+                sub={arby ? titleCase(resolveNode(arby.type, dict, ERg, locale)) : null}
+                line={arby ? tr('shell.ends_in', 'Ends in {time}', { time: countdown(arby.ts + 3600000, now) }) : t('ui.dashboard.loading_data')}
+                right={arby && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${GRADE_COLORS[arby.grade] || GRADE_COLORS.F}`}>{arby.grade}</span>} />
+            </div>
+
+            <div className={`${CARD} px-3 h-10 flex items-center justify-between`}>
+              <span className="flex items-center gap-2 text-[13px] font-medium text-kronos-text">
+                <RotateCcw size={14} className="text-kronos-dim" />
+                {t('ui.dashboard.timers_daily_reset')}
+              </span>
+              <span className="text-[13px] font-medium tabular-nums">{countdown(dailyReset, now)}</span>
+            </div>
+
+            <p className="px-1 pt-1 text-xs font-medium text-kronos-dim">{tr('shell.world_cycles', 'World cycles')}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {cycles.map((c, i) =>
+                <CycleCard
+                  key={c.key}
+                  icon={c.icon ? icon(c.icon) : null}
+                  name={c.label}
+                  state={c.state(c.data)}
+                  time={countdown(c.data.expiry, now)}
+                  wide={i === cycles.length - 1 && cycles.length % 2 === 1} />
+              )}
+            </div>
+          </div>
         }
 
         {ws && tab === 'fissures' &&
-          <Section icon={icon('VoidTearIcon')} title={tr('shell.tab_fissures', 'Fissures')}>
-            <div className="flex gap-1 mb-2">
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-1 p-1 rounded-lg bg-black/20">
               {[
                 ['normal', t('ui.dashboard.fissure_normal')],
                 ['steel', t('ui.dashboard.fissure_steel_path')],
@@ -193,25 +257,25 @@ export default function WorldPanel({ iconsPath }) {
                 <button
                   key={id}
                   onClick={() => setFissureKind(id)}
-                  className={`flex-1 h-7 rounded text-[10px] font-bold uppercase tracking-wider transition-colors
-                    ${fissureKind === id ? 'bg-kronos-accent/20 text-kronos-accent border border-kronos-accent/40' : 'bg-white/[0.03] text-kronos-dim border border-white/5 hover:text-kronos-text'}`}>
+                  className={`flex-1 h-8 rounded-md text-xs font-medium transition-colors
+                    ${fissureKind === id ? 'bg-white/[0.08] text-kronos-text' : 'text-kronos-dim hover:text-kronos-text'}`}>
                   {label}
                 </button>
               )}
             </div>
-            <div className="space-y-1">
-              {fissures.length === 0 &&
-                <p className="text-xs text-kronos-dim italic px-1 py-2">{tr('shell.no_fissures', 'No active fissures')}</p>
-              }
-              {fissures.map((f, i) =>
-                <Row
-                  key={`${f.node}-${i}`}
-                  label={`${f.tier} · ${f.missionType}`}
-                  value={f.node}
-                  time={timeRemaining(f.expiry, t)} />
-              )}
-            </div>
-          </Section>
+            {fissures.length === 0 &&
+              <p className="px-2 py-4 text-sm text-kronos-dim">{tr('shell.no_fissures', 'No active fissures')}</p>
+            }
+            {fissures.map((f, i) =>
+              <div key={`${f.node}-${i}`} className={`${CARD} px-3 py-2 flex items-center justify-between gap-2`}>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-kronos-text truncate">{f.tier} · {f.missionType}</p>
+                  <p className="text-xs text-kronos-dim truncate">{f.node}</p>
+                </div>
+                <span className="text-[13px] font-medium tabular-nums whitespace-nowrap">{countdown(f.expiry, now)}</span>
+              </div>
+            )}
+          </div>
         }
       </div>
     </aside>

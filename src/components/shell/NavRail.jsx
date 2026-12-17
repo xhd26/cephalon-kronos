@@ -1,12 +1,13 @@
-// Left navigation rail.
+// Left navigation menu.
 //
-// Collapsed it is a 64px icon rail; hovering (or keyboard focus) slides it open
-// over the page to show labels, group headings and the account summary.
-// "Pin" keeps it open and pushes the page over instead. In the in-game sidebar
-// mode (`compact`) it stays a plain icon rail.
+// Open (default): a labelled menu with a profile card, currency summary and
+// grouped screens. Collapsed: a 64px icon rail that slides open over the page
+// on hover / keyboard focus. In the in-game sidebar mode (`compact`) it is a
+// plain icon rail with no hover behaviour.
 
-import { Pin, PinOff } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { formatLastUpdate } from '../../lib/warframeUtils';
 import { NAV_GROUPS, NAV_FOOTER } from './navConfig';
 import { useTr, formatAmount, maskStyle } from './shellUtils';
 
@@ -15,38 +16,48 @@ const ACCENT = 'var(--color-accent, #5590ab)';
 function NavIcon({ item, active, uiIcon }) {
   if (item.lucide) {
     const Icon = item.lucide;
-    return <Icon size={22} style={{ color: active ? ACCENT : 'currentColor' }} />;
+    return <Icon size={20} style={{ color: active ? ACCENT : 'currentColor' }} />;
   }
   const url = uiIcon(item.icon);
-  if (!url) return <div className="w-6 h-6" />;
+  if (!url) return <div className="w-5 h-5" />;
   return (
     <div
-      className="w-6 h-6 transition-opacity"
-      style={{ ...maskStyle(url, active ? ACCENT : 'currentColor'), opacity: active ? 1 : 0.7 }} />
+      className="w-5 h-5 transition-opacity"
+      style={{ ...maskStyle(url, active ? ACCENT : 'currentColor'), opacity: active ? 1 : 0.75 }} />
   );
 }
 
 function Currency({ icon, value, label, iconsPath }) {
   return (
-    <div className="flex items-center gap-1.5 min-w-0" title={label}>
+    <div className="flex items-center gap-2 min-w-0 px-2 py-1 rounded-md bg-black/20" title={label}>
       {iconsPath && <img src={convertFileSrc(`${iconsPath}/${icon}`)} alt="" className="w-4 h-4 object-contain flex-shrink-0" />}
-      <span className="text-xs font-bold text-kronos-text truncate">{formatAmount(value)}</span>
+      <span className="text-xs font-semibold text-kronos-text tabular-nums truncate">{formatAmount(value)}</span>
     </div>
   );
 }
 
+const SYNC_DOT = {
+  success: 'bg-green-500',
+  cached: 'bg-yellow-500',
+  error: 'bg-red-500',
+};
+
 export default function NavRail({
-  activeTab, onSelect, uiIcon, iconsPath, account,
-  side = 'left', compact = false, pinned = false, onTogglePin, updateAvailable = false,
+  activeTab, onSelect, uiIcon, iconsPath, account, lastUpdate, monitorResult,
+  side = 'left', compact = false, pinned = true, onTogglePin, updateAvailable = false,
 }) {
   const tr = useTr();
   const open = pinned && !compact;
+  const hoverOpen = !open && !compact;
 
-  // Width / label visibility for the three states: compact, pinned, hover-to-open.
-  const panelW = compact ? 'w-16' : open ? 'w-56' : 'w-16 group-hover/nav:w-56 group-focus-within/nav:w-56';
+  // Width and label visibility for the three states: compact, open, hover-to-open.
+  const panelW = compact ? 'w-16' : open ? 'w-60' : 'w-16 group-hover/nav:w-60 group-focus-within/nav:w-60';
   const reveal = compact ? 'hidden' : open ? 'opacity-100' : 'opacity-0 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100';
   const hideWhenOpen = compact ? '' : open ? 'opacity-0' : 'opacity-100 group-hover/nav:opacity-0 group-focus-within/nav:opacity-0';
-  const expandable = compact ? 'max-h-0' : open ? 'max-h-24' : 'max-h-0 group-hover/nav:max-h-24 group-focus-within/nav:max-h-24';
+  const expandable = compact ? 'max-h-0' : open ? 'max-h-32' : 'max-h-0 group-hover/nav:max-h-32 group-focus-within/nav:max-h-32';
+
+  const syncLine = !account ? tr('shell.no_account', 'No inventory synced') :
+    lastUpdate ? tr('shell.synced_at', 'Synced {time}', { time: formatLastUpdate(lastUpdate) }) : tr('shell.synced', 'Synced');
 
   const renderItem = (item) => {
     const active = activeTab === item.id;
@@ -59,43 +70,54 @@ export default function NavRail({
         onClick={() => onSelect(item.id)}
         title={label}
         aria-current={active ? 'page' : undefined}
-        className={`relative w-full h-10 flex items-center flex-shrink-0 transition-colors
-          ${active ? 'bg-kronos-accent/10 text-kronos-accent' : 'text-kronos-dim hover:bg-white/5 hover:text-kronos-text'}`}>
-        {active && <span className={`absolute inset-y-1 ${side === 'right' ? 'right-0' : 'left-0'} w-[3px] rounded-full bg-kronos-accent`} />}
-        <span className="relative w-16 flex-shrink-0 flex items-center justify-center">
+        className={`relative mx-2 h-10 flex items-center flex-shrink-0 rounded-lg transition-colors w-[calc(100%-1rem)]
+          ${active ?
+            'bg-kronos-accent/20 text-kronos-text ring-1 ring-inset ring-kronos-accent/40 shadow-[0_0_18px_rgba(var(--color-accent-rgb),0.15)]' :
+            'text-kronos-dim hover:bg-white/[0.06] hover:text-kronos-text'}`}>
+        <span className="relative w-12 flex-shrink-0 flex items-center justify-center">
           <NavIcon item={item} active={active} uiIcon={uiIcon} />
           {item.id === 'settings' && updateAvailable &&
-            <span className="absolute top-0 right-4 w-2 h-2 rounded-full bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]" />}
+            <span className="absolute -top-0.5 right-2.5 w-2 h-2 rounded-full bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]" />}
         </span>
-        <span className={`text-sm font-semibold whitespace-nowrap transition-opacity duration-150 ${reveal}`}>{label}</span>
+        <span className={`text-[14px] font-medium whitespace-nowrap transition-opacity duration-150 ${reveal}`}>{label}</span>
       </button>
     );
   };
 
   return (
-    <nav className={`group/nav relative z-40 flex-shrink-0 h-full ${open ? 'w-56' : 'w-16'}`}>
-      <div className={`absolute inset-y-0 ${side === 'right' ? 'right-0 border-0 border-l' : 'left-0 border-0 border-r'} border-white/5 ${panelW}
+    <nav className={`group/nav relative z-40 flex-shrink-0 h-full ${open ? 'w-60' : 'w-16'}`}>
+      <div className={`absolute inset-y-0 ${side === 'right' ? 'right-0' : 'left-0'} ${panelW}
         flex flex-col overflow-hidden glass-panel transition-[width] duration-200 ease-out
-        ${!open && !compact ? 'group-hover/nav:shadow-[0_0_30px_rgba(0,0,0,0.6)]' : ''}`}>
+        ${compact ? `border-0 ${side === 'right' ? 'border-l' : 'border-r'} border-white/5` : 'rounded-xl border-white/[0.06]'}
+        ${hoverOpen ? 'group-hover/nav:shadow-[0_8px_40px_rgba(0,0,0,0.7)]' : ''}`}>
 
-        {/* Account summary */}
-        <div className="flex-shrink-0 border-b border-white/5 py-3">
-          <div className="flex items-center">
-            <span className="w-16 flex-shrink-0 flex items-center justify-center">
-              <span
-                className="w-9 h-9 rounded-full border-2 border-kronos-accent/60 flex items-center justify-center text-sm font-black text-kronos-accent bg-kronos-accent/10"
-                title={account ? tr('shell.mastery_rank', 'Mastery Rank') + ` ${account.mastery_rank}` : tr('shell.no_account', 'No inventory synced')}>
+        {/* Profile card */}
+        <div className="flex-shrink-0 p-2">
+          <div className={`flex items-center gap-3 p-1 rounded-lg ${compact ? '' : 'bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]'}`}>
+            <div className="relative w-10 h-10 flex-shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-kronos-accent/15 ring-1 ring-kronos-accent/40 flex items-center justify-center">
+                {uiIcon('IconMastery.png') ?
+                  <div className="w-6 h-6" style={maskStyle(uiIcon('IconMastery.png'), ACCENT)} /> :
+                  null}
+              </div>
+              <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[18px] px-1 rounded-md bg-kronos-bg ring-1 ring-kronos-accent/60 text-[10px] font-bold text-kronos-text flex items-center justify-center tabular-nums">
                 {account ? account.mastery_rank : '?'}
               </span>
-            </span>
-            <span className={`flex flex-col min-w-0 transition-opacity duration-150 ${reveal}`}>
-              <span className="text-[10px] uppercase tracking-widest text-kronos-dim whitespace-nowrap">{tr('shell.mastery_rank', 'Mastery Rank')}</span>
-              <span className="text-sm font-bold whitespace-nowrap">{account ? account.mastery_rank : '-'}</span>
-            </span>
+            </div>
+            <div className={`min-w-0 transition-opacity duration-150 ${reveal}`}>
+              <p className="text-sm font-semibold text-kronos-text whitespace-nowrap truncate">
+                {tr('shell.mastery_rank', 'Mastery Rank')} {account ? account.mastery_rank : ''}
+              </p>
+              <p className="flex items-center gap-1.5 text-xs text-kronos-dim whitespace-nowrap">
+                <span className={`w-1.5 h-1.5 rounded-full ${SYNC_DOT[monitorResult] || 'bg-gray-600'}`} />
+                {syncLine}
+              </p>
+            </div>
           </div>
+
           {account &&
             <div className={`overflow-hidden transition-[max-height,opacity] duration-200 ${expandable} ${reveal}`}>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-4 pt-3">
+              <div className="grid grid-cols-2 gap-1.5 pt-2">
                 <Currency icon="Platinum.png" value={account.platinum} label={tr('shell.platinum', 'Platinum')} iconsPath={iconsPath} />
                 <Currency icon="Credits.png" value={account.credits} label={tr('shell.credits', 'Credits')} iconsPath={iconsPath} />
                 <Currency icon="Ducats.png" value={account.ducats} label={tr('shell.ducats', 'Ducats')} iconsPath={iconsPath} />
@@ -106,12 +128,12 @@ export default function NavRail({
         </div>
 
         {/* Grouped screens */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden nav-scrollbar custom-scrollbar py-1">
-          {NAV_GROUPS.map((group, gi) =>
-            <div key={group.id} className="pb-1">
-              <div className="relative h-6 flex items-center">
-                {gi > 0 && <span className={`absolute left-4 right-4 h-px bg-white/10 transition-opacity ${hideWhenOpen}`} />}
-                <span className={`px-4 text-[10px] font-black uppercase tracking-[0.18em] text-kronos-dim/80 whitespace-nowrap transition-opacity duration-150 ${reveal}`}>
+        <div className="flex-1 overflow-y-auto overflow-x-hidden nav-scrollbar custom-scrollbar pb-2">
+          {NAV_GROUPS.map((group) =>
+            <div key={group.id} className="flex flex-col gap-0.5">
+              <div className="relative h-8 flex items-end pb-1.5">
+                <span className={`absolute left-4 right-4 bottom-3 h-px bg-white/10 transition-opacity ${hideWhenOpen}`} />
+                <span className={`px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-kronos-dim/70 whitespace-nowrap transition-opacity duration-150 ${reveal}`}>
                   {tr(group.labelKey, group.fallback)}
                 </span>
               </div>
@@ -120,18 +142,18 @@ export default function NavRail({
           )}
         </div>
 
-        {/* Footer: settings, about, pin */}
-        <div className="flex-shrink-0 border-t border-white/5 py-1">
+        {/* Footer: settings, about, collapse */}
+        <div className="flex-shrink-0 border-t border-white/[0.06] py-2 flex flex-col gap-0.5">
           {NAV_FOOTER.map(renderItem)}
           {!compact &&
             <button
               onClick={onTogglePin}
               title={pinned ? tr('shell.unpin_menu', 'Collapse menu') : tr('shell.pin_menu', 'Keep menu open')}
-              className="w-full h-9 flex items-center text-kronos-dim hover:text-kronos-text hover:bg-white/5 transition-colors">
-              <span className="w-16 flex-shrink-0 flex items-center justify-center">
-                {pinned ? <PinOff size={16} /> : <Pin size={16} />}
+              className="mx-2 w-[calc(100%-1rem)] h-9 flex items-center rounded-lg text-kronos-dim hover:text-kronos-text hover:bg-white/[0.06] transition-colors">
+              <span className="w-12 flex-shrink-0 flex items-center justify-center">
+                {pinned ? <ChevronsLeft size={18} /> : <ChevronsRight size={18} />}
               </span>
-              <span className={`text-xs whitespace-nowrap transition-opacity duration-150 ${reveal}`}>
+              <span className={`text-[13px] whitespace-nowrap transition-opacity duration-150 ${reveal}`}>
                 {pinned ? tr('shell.unpin_menu', 'Collapse menu') : tr('shell.pin_menu', 'Keep menu open')}
               </span>
             </button>

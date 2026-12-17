@@ -228,7 +228,7 @@ function AppContent() {
   const { lastUpdate, monitorResult, inventoryData } = useMonitoring();
   const { updateState } = useUpdate();
   const [scannerStatus, setScannerStatus] = useState('idle'); // 'idle' | 'waiting' | 'active'
-  const [navPinned, setNavPinned] = useState(false);
+  const [navPinned, setNavPinned] = useState(true);
   const [worldPanelOpen, setWorldPanelOpen] = useState(true);
   const [iconsPath, setIconsPath] = useState('');
 
@@ -237,7 +237,7 @@ function AppContent() {
   // Shell preferences (menu pinned, world panel shown) persist in settings.
   useEffect(() => {
     loadSettings().then(() => {
-      setNavPinned(getSetting('shell_nav_pinned', false) === true);
+      setNavPinned(getSetting('shell_nav_pinned', true) !== false);
       setWorldPanelOpen(getSetting('shell_world_panel_open', true) !== false);
     }).catch(() => {});
     invoke('get_icons_path').then(setIconsPath).catch(() => {});
@@ -326,11 +326,12 @@ function AppContent() {
   const goTo = (id) => setActiveTab(id);
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-kronos-bg">
+    <div
+      className="flex flex-col h-screen overflow-hidden"
+      style={{ background: sidebarActive ? 'var(--color-bg)' : 'color-mix(in srgb, var(--color-bg) 55%, #000)' }}>
       {!sidebarActive &&
       <TopBar
         uiIcon={uiIcon}
-        lastUpdate={lastUpdate}
         monitorResult={monitorResult}
         scannerStatus={scannerStatus}
         updateAvailable={updateState.status === 'available'}
@@ -339,13 +340,15 @@ function AppContent() {
         onToggleWorldPanel={toggleWorldPanel} />
       }
 
-      <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
+      <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive ? '' : 'gap-2 px-2 pb-2'} ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
         <NavRail
           activeTab={activeTab}
           onSelect={goTo}
           uiIcon={uiIcon}
           iconsPath={iconsPath}
           account={inventoryData?.account}
+          lastUpdate={lastUpdate}
+          monitorResult={monitorResult}
           side={sidebarActive ? sidebarSide : 'left'}
           compact={sidebarActive}
           pinned={navPinned}
@@ -353,7 +356,7 @@ function AppContent() {
           updateAvailable={updateState.status === 'available'} />
 
         {/* Current screen */}
-        <main className="flex-1 min-w-0 overflow-hidden bg-kronos-bg">
+        <main className={`flex-1 min-w-0 overflow-hidden bg-kronos-bg ${sidebarActive ? '' : 'rounded-xl border border-white/[0.06]'}`}>
           <Suspense fallback={
           <div className="h-full flex items-center justify-center">
               <div className="w-8 h-8 border-2 border-kronos-accent/20 border-t-kronos-accent rounded-full animate-spin" />
