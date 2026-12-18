@@ -87,7 +87,7 @@ function Flyout({ anchor, side, item, activeTab, onSelect, uiIcon, labelOf, onEn
 }
 
 export default function NavRail({
-  activeTab, onSelect, uiIcon, iconsPath, account, inventoryData, lastUpdate, monitorResult, isTestInventory = false,
+  activeTab, onSelect, uiIcon, iconsPath, account, inventoryData, lastUpdate, monitorResult, isTestInventory = false, needsSync = false,
   side = 'left', compact = false, pinned = true, onTogglePin, updateAvailable = false,
 }) {
   const tr = useTr();
@@ -108,6 +108,7 @@ export default function NavRail({
   const stale = !!account && !isTestInventory && (!lastMs || Date.now() - lastMs > STALE_MS || monitorResult === 'error' || monitorResult === 'cached');
   const statusLine = !account ? tr('shell.no_account', 'No inventory synced') :
     isTestInventory ? tr('shell.test_inventory', 'Test inventory') :
+    stale && needsSync ? tr('shell.old_data_sync', 'Old data · click Sync now') :
     stale ? tr('shell.old_data', 'Using old data') : tr('shell.up_to_date', 'Up to date');
   const updatedLine = isTestInventory ? null : lastMs ? tr('shell.updated_at', 'Updated {time}', { time: formatLastUpdate(lastUpdate) }) : null;
 

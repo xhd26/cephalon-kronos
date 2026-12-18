@@ -890,37 +890,50 @@ fn refresh_main_monitor(window: tauri::WebviewWindow) -> Result<(), String> {
 
 /// Scan Warframe process memory for the auth token, then fetch inventory from
 /// mobile.warframe.com.
+/// Size up a memory search and time it on this PC (for the Sync now dialog).
 #[tauri::command]
-async fn call_api_helper(app_handle: tauri::AppHandle) -> Result<Value, String> {
+async fn auth_search_estimate(known_bytes_per_sec: Option<f64>) -> Result<crate::memory_scan::ScanEstimate, String> {
+    tokio::task::spawn_blocking(move || crate::memory_scan::estimate_search(known_bytes_per_sec))
+        .await
+        .map_err(|e| format!("Estimate task error: {e}"))
+}
+
+/// Start searching Warframe's memory for the auth (mode "active" or "full").
+#[tauri::command]
+fn auth_search_start(app_handle: tauri::AppHandle, mode: String, max_secs: Option<u64>) -> Result<(), String> {
+    let mode = crate::memory_scan::ScanMode::parse(&mode);
+    crate::memory_scan::start_search(app_handle, mode, max_secs.unwrap_or(120).clamp(10, 600))
+}
+
+#[tauri::command]
+fn auth_search_cancel() {
+    crate::memory_scan::cancel_search();
+}
+
+/// Whether this session already has a working auth, and whether a search runs.
+#[tauri::command]
+fn auth_status() -> Value {
+    serde_json::json!({
+        "hasAuth": crate::memory_scan::cached_auth().is_some(),
+        "searching": crate::memory_scan::is_searching(),
+        "gameRunning": crate::log_scanner::get_warframe_pid().is_some(),
+    })
+}
+
+#[tauri::command]
+async fn call_api_helper() -> Result<Value, String> {
     // Find Warframe PID on a blocking thread (reads /proc or uses Win32 API).
-    let pid = tokio::task::spawn_blocking(move || {
+    let _pid = tokio::task::spawn_blocking(move || {
         crate::log_scanner::get_warframe_pid()
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
     .ok_or_else(|| "Warframe not running".to_string())?;
 
-    // Reuse the auth found earlier this session; otherwise scan memory once,
-    // and if the game isn't mid-request right now, start a short watcher that
-    // catches the next request and tells the UI.
-    let authz = match crate::memory_scan::cached_auth() {
-        Some(a) => a,
-        None => {
-            let found = tokio::task::spawn_blocking(move || crate::memory_scan::scan_auth(pid))
-                .await
-                .map_err(|e| format!("Scan task error: {e}"))?;
-            match found {
-                Some(a) => {
-                    crate::memory_scan::set_cached_auth(Some(a.clone()));
-                    a
-                }
-                None => {
-                    crate::memory_scan::start_auth_watch(app_handle.clone());
-                    return Err("Waiting for Warframe to talk to its servers - open the Arsenal, Foundry or Market in-game".to_string());
-                }
-            }
-        }
-    };
+    // Only the auth found by a search the user started (Sync now, or the
+    // first-ever launch) is used. This command never searches by itself.
+    let authz = crate::memory_scan::cached_auth()
+        .ok_or_else(|| "NO_AUTH".to_string())?;
 
     elog!("[inventory] auth token found, fetching inventory...");
 
@@ -936,8 +949,8 @@ async fn call_api_helper(app_handle: tauri::AppHandle) -> Result<Value, String> 
         Ok(v) => v,
         Err(e) => {
             crate::memory_scan::set_cached_auth(None);
-            crate::memory_scan::start_auth_watch(app_handle.clone());
-            return Err(format!("Invalid JSON from mobile API: {e}"));
+            elog!("[inventory] mobile API rejected the auth ({e}), sync needed");
+            return Err("AUTH_EXPIRED".to_string());
         }
     };
 
@@ -945,8 +958,7 @@ async fn call_api_helper(app_handle: tauri::AppHandle) -> Result<Value, String> 
     if let Value::Object(ref obj) = value {
         if obj.len() < 5 {
             crate::memory_scan::set_cached_auth(None);
-            crate::memory_scan::start_auth_watch(app_handle.clone());
-            return Err("Empty inventory from API - not logged into Warframe?".to_string());
+            return Err("AUTH_EXPIRED".to_string());
         }
     }
 
@@ -956,6 +968,13 @@ async fn call_api_helper(app_handle: tauri::AppHandle) -> Result<Value, String> 
         fs::create_dir_all(&inv_dir).map_err(|e| e.to_string())?;
     }
     let inv_path = inv_dir.join("inventory.json");
+
+    // Nothing changed since the last sync: don't rewrite the cache, don't
+    // send 1+ MB to the UI and don't make it re-parse everything.
+    if fs::read(&inv_path).map(|old| old == body.as_ref()).unwrap_or(false) {
+        elog!("[inventory] unchanged since last sync");
+        return Ok(serde_json::json!({ "unchanged": true }));
+    }
     fs::write(&inv_path, &body).map_err(|e| e.to_string())?;
 
     // Diff against the previous snapshot and append to history log.
@@ -3945,6 +3964,10 @@ fn reflow_wiki_tab(webview: tauri::Webview, label: String, x: f64, y: f64, width
             // --- data ---
             load_cached_inventory,
             call_api_helper,
+            auth_search_estimate,
+            auth_search_start,
+            auth_search_cancel,
+            auth_status,
             refresh_main_monitor,
             diff_and_save_inventory,
             load_inventory_history,

@@ -382,16 +382,16 @@ export default function Mastery() {
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-kronos-accent/20 via-kronos-accent/5 to-transparent ring-1 ring-inset ring-kronos-accent/40 flex flex-col md:flex-row min-h-[260px]">
             <div className="relative z-10 flex-1 p-7 flex flex-col justify-center">
               <div className="flex items-center gap-6 mb-5">
-                <img src={getMRIcon(currentRank, iconsPath)} alt="" className="w-14 h-14 opacity-40 grayscale" />
+                <img loading="lazy" decoding="async" src={getMRIcon(currentRank, iconsPath)} alt="" className="w-14 h-14 opacity-40 grayscale" />
                 <span className="text-kronos-accent text-sm font-semibold">→</span>
-                <img src={getMRIcon(nextRank, iconsPath)} alt="" className="w-20 h-20 drop-shadow-[0_0_24px_rgba(var(--color-accent-rgb),0.45)]" />
+                <img loading="lazy" decoding="async" src={getMRIcon(nextRank, iconsPath)} alt="" className="w-20 h-20 drop-shadow-[0_0_24px_rgba(var(--color-accent-rgb),0.45)]" />
               </div>
               <h2 className="text-3xl font-semibold tracking-tight text-kronos-text">{t('mastery.rank_up_available')}</h2>
               <p className="text-lg text-kronos-accent mt-1">{t('mastery.advance_to', { title: nextTitle })}</p>
               <p className="text-sm text-kronos-dim max-w-md mt-4">{t('mastery.rank_up_test')}</p>
             </div>
             <div className="relative w-full md:w-[40%] h-64 md:h-auto">
-              <img
+              <img loading="lazy" decoding="async"
                 src={uiPath ? convertFileSrc(`${uiPath}/teshin.png`) : ''}
                 alt=""
                 className="absolute bottom-0 right-0 w-full h-full object-contain object-bottom pointer-events-none" />
@@ -403,7 +403,7 @@ export default function Mastery() {
         <div className="rounded-xl bg-kronos-surface ring-1 ring-inset ring-kronos-border p-5 flex items-center gap-5">
           <div className="flex items-center gap-3 flex-shrink-0">
             <span className="text-[44px] leading-none font-semibold text-kronos-accent tabular-nums">{rankLabel}</span>
-            {iconsPath && <img src={getMRIcon(currentRank, iconsPath)} alt="" className="w-14 h-14 object-contain" />}
+            {iconsPath && <img loading="lazy" decoding="async" src={getMRIcon(currentRank, iconsPath)} alt="" className="w-14 h-14 object-contain" />}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-3 mb-2">
@@ -478,8 +478,7 @@ export default function Mastery() {
             </div> :
             <>
               <div onMouseLeave={() => setHoverXP(0)}>
-              <FitGrid base={306} k={cardSize.k} gap={12}>
-                {ways.map(({ item, xpLeft, catLabel }) => {
+              <FitGrid base={306} k={cardSize.k} gap={12} items={ways} renderItem={({ item, xpLeft, catLabel }) => {
                   const set = wayTab === 'relics' ? relicSet(item) : null;
                   return (
                     <div
@@ -513,8 +512,7 @@ export default function Mastery() {
                       </div>
                     </div>
                   );
-                })}
-              </FitGrid>
+                }} />
               </div>
             </>
           }

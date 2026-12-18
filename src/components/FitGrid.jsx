@@ -42,13 +42,41 @@ export function GridSizeControl({ size, label = 'Card size' }) {
   );
 }
 
+/** Nearest ancestor that scrolls vertically (the page body), or null. */
+function scrollParentOf(el) {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll') return p;
+  }
+  return null;
+}
+
+// Grids with more items than this render only the rows near the viewport.
+const VIRTUAL_MIN_ITEMS = 48;
+// Extra rows kept rendered above and below the viewport.
+const OVERSCAN_PX = 900;
+
 /**
- * <FitGrid base={340} k={size.k} gap={12}>{items.map(...)}</FitGrid>
- * Each child is placed in a cell and zoomed so its `base`-px design fills it.
+ * <FitGrid base={340} k={size.k} gap={12} items={list} renderItem={(item, i) => <Card/>} getKey={(item) => item.id} />
+ * (children also work, for short lists.)
+ * Each item is placed in a cell and zoomed so its `base`-px design fills it.
+ *
+ * Long lists are windowed: only the rows in or near the viewport are mounted,
+ * the rest are stood in for by padding of the right height. Row heights are
+ * measured as rows render; unmeasured rows use the average. Scroll updates
+ * are batched to one per animation frame.
  */
-export function FitGrid({ base, k = 1, gap = 12, children, className = '' }) {
+export function FitGrid({ base, k = 1, gap = 12, children, items, renderItem, getKey, className = '' }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
+  const [range, setRange] = useState({ start: 0, end: 4 }); // in rows
+  const heightsRef = useRef(new Map()); // row index -> measured px height
+  const [measureTick, setMeasureTick] = useState(0);
+  const frameRef = useRef(null);
+
+  const list = items ?? (Array.isArray(children) ? children : children != null ? [children] : []);
+  const render = items ? renderItem : (child) => child;
+  const count = list.length;
 
   useLayoutEffect(() => {
     if (ref.current) setWidth(ref.current.clientWidth);
@@ -65,15 +93,102 @@ export function FitGrid({ base, k = 1, gap = 12, children, className = '' }) {
   const cols = width ? Math.max(1, Math.floor((width + gap) / (target + gap))) : 1;
   const cell = width ? (width - gap * (cols - 1)) / cols : base;
   const scale = Math.min(MAX_SCALE * Math.max(1, k), Math.max(0.6, cell / base));
+  const rows = Math.ceil(count / cols);
+  const virtual = count > VIRTUAL_MIN_ITEMS;
+
+  // Row grouping changes with the column count or the card scale.
+  useEffect(() => { heightsRef.current = new Map(); setMeasureTick((t) => t + 1); }, [cols, scale]);
+
+  const rowHeight = (r) => {
+    const m = heightsRef.current.get(r);
+    if (m != null) return m;
+    const known = [...heightsRef.current.values()];
+    return known.length ? known.reduce((a, b) => a + b, 0) / known.length : base * scale * 0.75;
+  };
+
+  // Work out which rows are near the viewport. Runs at most once per frame.
+  const recompute = () => {
+    frameRef.current = null;
+    const el = ref.current;
+    if (!el || !virtual) return;
+    const sp = scrollParentOf(el);
+    const view = sp ? sp.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const top = el.getBoundingClientRect().top;
+    const from = view.top - top - OVERSCAN_PX; // px into the grid
+    const to = view.bottom - top + OVERSCAN_PX;
+    let y = 0, start = rows, end = rows;
+    for (let r = 0; r < rows; r++) {
+      const h = rowHeight(r) + gap;
+      if (start === rows && y + h > from) start = r;
+      if (y > to) { end = r; break; }
+      y += h;
+    }
+    if (start === rows) start = Math.max(0, rows - 1);
+    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  };
+  const schedule = () => {
+    if (frameRef.current == null) frameRef.current = requestAnimationFrame(recompute);
+  };
+
+  useEffect(() => {
+    if (!virtual) return;
+    const sp = scrollParentOf(ref.current) || window;
+    sp.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      sp.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
+  }); // re-bind every render: cheap, and always sees fresh rows/heights
+
+  // Measure the rows that are mounted.
+  useLayoutEffect(() => {
+    if (!virtual || !ref.current) return;
+    let changed = false;
+    const byRow = new Map();
+    for (const node of ref.current.children) {
+      const r = Number(node.dataset.row);
+      if (Number.isNaN(r)) continue;
+      const h = node.getBoundingClientRect().height;
+      byRow.set(r, Math.max(byRow.get(r) || 0, h));
+    }
+    for (const [r, h] of byRow) {
+      const old = heightsRef.current.get(r);
+      if (old == null || Math.abs(old - h) > 1) { heightsRef.current.set(r, h); changed = true; }
+    }
+    if (changed) setMeasureTick((t) => t + 1);
+  });
+
+  const startRow = virtual ? Math.min(range.start, Math.max(0, rows - 1)) : 0;
+  const endRow = virtual ? Math.min(Math.max(range.end, startRow + 1), rows) : rows;
+  let padTop = 0, padBottom = 0;
+  if (virtual) {
+    for (let r = 0; r < startRow; r++) padTop += rowHeight(r) + gap;
+    for (let r = endRow; r < rows; r++) padBottom += rowHeight(r) + gap;
+  }
+  void measureTick;
+
+  const first = startRow * cols;
+  const last = Math.min(count, endRow * cols);
+  const cells = [];
+  for (let i = first; i < last; i++) {
+    const item = list[i];
+    const el = render(item, i);
+    const key = items ? (getKey ? getKey(item, i) : el?.key ?? i) : (item?.key ?? i);
+    cells.push(
+      <div key={key} data-row={Math.floor(i / cols)} className="min-w-0" style={{ zoom: scale }}>{el}</div>
+    );
+  }
 
   return (
     <div
       ref={ref}
       className={`grid items-start ${className}`}
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap }}>
-      {(Array.isArray(children) ? children : [children]).map((child, i) =>
-        <div key={child?.key ?? i} className="min-w-0" style={{ zoom: scale }}>{child}</div>
-      )}
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap, paddingTop: padTop, paddingBottom: padBottom }}>
+      {cells}
     </div>
   );
 }

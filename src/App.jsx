@@ -21,6 +21,7 @@ const LEGACY_PAGES = new Set((NAV_FOOTER.find((i) => i.id === 'more_menu')?.chil
 import ComingSoon from './screens/ComingSoon';
 import Arbitrations, { useArbiAlerts } from './screens/Arbitrations';
 import NewItemsNotice from './components/NewItemsNotice';
+import SyncDialog from './components/SyncDialog';
 import { watchMonitorChanges, fitToCurrentScreen } from './lib/windowFit';
 
 const ICON_NAMES = NAV_ICON_FILES;
@@ -234,7 +235,7 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState(DEFAULT_SCREEN);
   const [sidebarActive, setSidebarActive] = useState(false);
   const [sidebarSide, setSidebarSide] = useState('left');
-  const { lastUpdate, monitorResult, inventoryData, isTestInventory } = useMonitoring();
+  const { lastUpdate, monitorResult, inventoryData, isTestInventory, needsSync, authSearch, setSyncDialogOpen } = useMonitoring();
   const { updateState } = useUpdate();
   const [scannerStatus, setScannerStatus] = useState('idle'); // 'idle' | 'waiting' | 'active'
   const [navPinned, setNavPinned] = useState(true);
@@ -284,13 +285,11 @@ function AppContent() {
   };
 
   useEffect(() => {
-    // Poll scanner status every 2s so sidebar dot stays in sync
-    const checkScanner = () => {
-      invoke('get_scanner_status').then(setScannerStatus).catch(() => setScannerStatus('idle'));
-    };
-    checkScanner();
-    const iv = setInterval(checkScanner, 2000);
-    return () => clearInterval(iv);
+    // Read the scanner status once, then let the backend push changes
+    // (event `scanner-status`) instead of polling it.
+    invoke('get_scanner_status').then(setScannerStatus).catch(() => setScannerStatus('idle'));
+    const un = listen('scanner-status', (e) => setScannerStatus(e.payload || 'idle'));
+    return () => { un.then((f) => f()); };
   }, []);
 
   // Show toast when scanner latches onto Warframe (single notification, main window only)
@@ -377,7 +376,10 @@ function AppContent() {
         onToggleWorldPanel={toggleWorldPanel}
         navOpen={navOpen}
         onToggleNav={toggleNav}
-        onFitScreen={() => fitToCurrentScreen().catch(() => {})} />
+        onFitScreen={() => fitToCurrentScreen().catch(() => {})}
+        onSyncNow={() => setSyncDialogOpen(true)}
+        needsSync={needsSync && !isTestInventory}
+        syncing={authSearch?.status === 'searching'} />
       }
 
       <div ref={containerRef} className={`flex flex-1 min-h-0 overflow-hidden ${sidebarActive ? '' : 'gap-2 px-2 pb-2'} ${sidebarActive && sidebarSide === 'right' ? 'flex-row-reverse' : ''}`}>
@@ -392,6 +394,7 @@ function AppContent() {
           isTestInventory={isTestInventory}
           lastUpdate={lastUpdate}
           monitorResult={monitorResult}
+          needsSync={needsSync}
           side={sidebarActive ? sidebarSide : 'left'}
           compact={sidebarActive}
           pinned={navPinned}
@@ -412,6 +415,7 @@ function AppContent() {
 
         {!sidebarActive && worldPanelOpen && <WorldPanel iconsPath={iconsPath} onClose={toggleWorldPanel} />}
         {!sidebarActive && <NewItemsNotice />}
+        {!sidebarActive && <SyncDialog />}
 
       {/* ── Resize handle for sidebar mode ── */}
       {sidebarActive &&

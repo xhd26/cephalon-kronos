@@ -95,7 +95,7 @@ function Lightbox({ node, onClose }) {
   return (
     <div className="fixed inset-0 z-[200] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6" onClick={onClose}>
       <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10"><X size={22} /></button>
-      <img src={node.photo} alt={`Map of ${node.name}`} className="max-w-full max-h-[85vh] rounded-lg shadow-2xl" onClick={(e) => e.stopPropagation()} />
+      <img loading="lazy" decoding="async" src={node.photo} alt={`Map of ${node.name}`} className="max-w-full max-h-[85vh] rounded-lg shadow-2xl" onClick={(e) => e.stopPropagation()} />
       <p className="mt-3 text-sm text-white/80">{node.name}, {node.planet}</p>
     </div>
   );

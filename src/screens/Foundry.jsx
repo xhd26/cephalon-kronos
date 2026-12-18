@@ -13,6 +13,7 @@ import { useMonitoring } from '../contexts/MonitoringContext';
 import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
 import { useTr, maskStyle } from '../components/shell/shellUtils';
 import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
+import { useDebounced } from '../lib/useDebounced';
 
 // 1234 -> 1234, 15200 -> 15K, 7.3M -> 7.3M (keeps part-tile badges short).
 const compactCount = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : String(n);
@@ -22,6 +23,7 @@ export default function Foundry() {
   const { t } = useUi();
   const tr = useTr();
   const [searchQuery, setSearchQuery] = useState('');
+  const searchTerm = useDebounced(searchQuery, 150);
   const [foundryFilters, setFoundryFilters] = useState({ crafting: false });
   const cardSize = useGridSize('grid_size_v2.foundry');
   const [category, setCategory] = useState('all');
@@ -83,12 +85,12 @@ export default function Foundry() {
 
   const filteredCrafting = useMemo(() => {
     let items = craftingItems;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
       items = items.filter((i) => (i.name ?? '').toLowerCase().includes(q) || (i.parentName ?? '').toLowerCase().includes(q));
     }
     return items;
-  }, [craftingItems, searchQuery]);
+  }, [craftingItems, searchTerm]);
 
   // Prime Resurgence: an item counts if Varzia sells it directly, or sells a
   // relic that drops one of its parts.
@@ -147,8 +149,8 @@ export default function Foundry() {
   const filteredCraftable = useMemo(() => {
     let items = craftableItems;
 
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
       // Search everything - owned BPs and component-based warframe BPs
       items = items.filter((i) =>
         i.bpName.toLowerCase().includes(q) ||
@@ -166,7 +168,7 @@ export default function Foundry() {
       if (v) items = items.filter((i) => f.test(i, v));
     }
     return [...items].sort((a, b) => (a.baseName || '').localeCompare(b.baseName || ''));
-  }, [craftableItems, searchQuery, category, adv, FILTER_DEFS]);
+  }, [craftableItems, searchTerm, category, adv, FILTER_DEFS]);
 
 
   const showingCrafting = foundryFilters.crafting;
@@ -280,7 +282,7 @@ export default function Foundry() {
       subtitle={subtitle}
       extra={uiPath ?
         <div className="w-11 h-11 rounded-xl bg-kronos-surface ring-1 ring-inset ring-kronos-border flex items-center justify-center">
-          <img src={convertFileSrc(`${uiPath}/IconFoundry.png`)} alt="" className="w-7 h-7 object-contain" />
+          <img loading="lazy" decoding="async" src={convertFileSrc(`${uiPath}/IconFoundry.png`)} alt="" className="w-7 h-7 object-contain" />
         </div> : null}
       headerPanel={headerPanel}>
       <div className="flex flex-col flex-1 min-h-0">
@@ -291,7 +293,7 @@ export default function Foundry() {
 
               showingCrafting ?
                 filteredCrafting.length === 0 ?
-                  emptyNote(searchQuery ? t('ui.inventory.no_blueprints_match') : tr('foundry.nothing_building', 'Nothing is building in your Foundry.')) :
+                  emptyNote(searchTerm ? t('ui.inventory.no_blueprints_match') : tr('foundry.nothing_building', 'Nothing is building in your Foundry.')) :
 
                   <div className={"grid gap-3 grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3"}>
                     {filteredCrafting.map((item, idx) => {
@@ -304,7 +306,7 @@ export default function Foundry() {
                       return (
                         <div key={item.unique_name + idx} className={`flex gap-3.5 items-center p-3 rounded-xl bg-kronos-surface ring-1 ring-inset ${done ? 'ring-green-500/40' : 'ring-kronos-border'}`}>
                           <div className="w-16 h-16 rounded-lg bg-black/20 flex items-center justify-center flex-shrink-0 p-1.5">
-                            {item.image && <img src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} />}
+                            {item.image && <img loading="lazy" decoding="async" src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-center gap-2 mb-2">
@@ -326,8 +328,7 @@ export default function Foundry() {
                   emptyNote(t('ui.inventory.no_blueprints_match')) :
 
                   <>
-                    <FitGrid base={324} k={cardSize.k} gap={12}>
-                      {filteredCraftable.map((item, idx) => {
+                    <FitGrid base={324} k={cardSize.k} gap={12} items={filteredCraftable} renderItem={(item, idx) => {
                         const canBuild = item.allIngredientsMet && item.bpCount > 0;
                         const fav = favorites.has(item.uniqueName);
                         const costLine = [
@@ -360,7 +361,7 @@ export default function Foundry() {
                             <div className="flex items-center gap-3 px-3 py-2.5 flex-1">
                               <div className="w-[100px] h-[100px] flex items-center justify-center flex-shrink-0">
                                 {item.image ?
-                                  <img src={item.image} alt="" className="max-w-full max-h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]" onError={handleImgError} /> :
+                                  <img loading="lazy" decoding="async" src={item.image} alt="" className="max-w-full max-h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]" onError={handleImgError} /> :
                                   <div className="w-12 h-12 rounded bg-white/5" />
                                 }
                               </div>
@@ -417,7 +418,7 @@ export default function Foundry() {
                                       <div className={`relative w-12 h-12 rounded-lg flex items-center justify-center p-1 ring-1 ring-inset cursor-help
                                         ${met ? 'bg-black/35 ring-amber-200/25' : 'bg-black/20 ring-white/[0.06]'}`}>
                                         {ing.image ?
-                                          <img src={ing.image} alt="" className={`max-w-full max-h-full object-contain ${met ? '' : 'opacity-40'}`} onError={handleImgError} /> :
+                                          <img loading="lazy" decoding="async" src={ing.image} alt="" className={`max-w-full max-h-full object-contain ${met ? '' : 'opacity-40'}`} onError={handleImgError} /> :
                                           <div className="w-6 h-6 rounded bg-white/5" />
                                         }
                                         {bpOnly &&
@@ -454,8 +455,7 @@ export default function Foundry() {
                               {item.masteryReq > 0 && <span className="ml-auto text-kronos-dim">MR <span className="text-kronos-text font-semibold">{item.masteryReq}</span></span>}
                             </div>
                           </div>);
-                      })}
-                    </FitGrid>
+                      }} />
                   </>
           }
       </div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Palette, Bell, RefreshCw, X, FolderOpen, Keyboard, MousePointer, AlignStartVertical, AlignEndVertical, AlignVerticalJustifyStart, VolumeX, Play, PanelLeft, PanelRight, Layers } from 'lucide-react';
 
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
@@ -253,24 +254,13 @@ export default function SettingsScreen() {
   );
   const [availableMonitors, setAvailableMonitors] = useState([]);
 
-  // Poll scanner status
+  // Scanner status: read once, then follow the backend's pushed changes.
   useEffect(() => {
-    let interval;
-    if (fissureOverlayEnabled) {
-      const poll = () => {
-        invoke('get_scanner_status').then((s) => {
-          setScannerStatus((prev) => {
-            if (prev === 'waiting' && s === 'idle') return prev;
-            return s;
-          });
-        }).catch(() => setScannerStatus('idle'));
-      };
-      poll();
-      interval = setInterval(poll, 2000);
-    } else {
-      setScannerStatus('idle');
-    }
-    return () => clearInterval(interval);
+    if (!fissureOverlayEnabled) { setScannerStatus('idle'); return undefined; }
+    const apply = (s) => setScannerStatus((prev) => (prev === 'waiting' && s === 'idle' ? prev : s));
+    invoke('get_scanner_status').then(apply).catch(() => setScannerStatus('idle'));
+    const un = listen('scanner-status', (e) => apply(e.payload || 'idle'));
+    return () => { un.then((f) => f()); };
   }, [fissureOverlayEnabled]);
 
   // Re-read scanner settings when another window saves to disk

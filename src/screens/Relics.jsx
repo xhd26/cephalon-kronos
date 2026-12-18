@@ -18,6 +18,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getRelicEV } from '../lib/relicParser';
 import { FitGrid, GridSizeControl, useGridSize } from '../components/FitGrid';
 import { getSetting, setSetting } from '../lib/settings';
+import { useDebounced } from '../lib/useDebounced';
 
 const ERA_ORDER = ['Lith', 'Meso', 'Neo', 'Axi', 'Requiem', 'Omnia'];
 const REFINEMENTS = ['Intact', 'Exceptional', 'Flawless', 'Radiant'];
@@ -32,6 +33,7 @@ export default function Relics() {
   const { inventoryData, rawInventory, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress } = useMonitoring();
   const [view, setView] = useState(() => getSetting('relics_view', 'owned') || 'owned');
   const [searchQuery, setSearchQuery] = useState('');
+  const searchTerm = useDebounced(searchQuery, 150);
   const [era, setEra] = useState('All');
   const [vault, setVault] = useState('All'); // All | Unvaulted | Vaulted
   const [squadSize, setSquadSize] = useState(() => Number(getSetting('relics_squad', 1)) || 1);
@@ -74,7 +76,7 @@ export default function Relics() {
     const owned = inventoryData?.relics ?? [];
     const missing = inventoryData?.missingRelics ?? [];
     const list = view === 'owned' ? owned : view === 'missing' ? missing : [...owned, ...missing];
-    const words = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchTerm.toLowerCase().split(/\s+/).filter(Boolean);
     const filtered = list.filter((r) => {
       if (era !== 'All' && r.era !== era) return false;
       if (vault === 'Vaulted' && !r.vaulted) return false;
@@ -103,7 +105,7 @@ export default function Relics() {
       return sortDesc ? -d : d;
     });
     return enriched;
-  }, [inventoryData, view, era, vault, searchQuery, allPrices, squadSize, sortMode, sortDesc]);
+  }, [inventoryData, view, era, vault, searchTerm, allPrices, squadSize, sortMode, sortDesc]);
 
   const ownedTotal = (inventoryData?.relics ?? []).reduce((s, r) => s + REFINEMENTS.reduce((a, q) => a + (r.refinements?.[q] ?? 0), 0), 0);
   const eras = ['All', ...ERA_ORDER.filter((e) => [...(inventoryData?.relics ?? []), ...(inventoryData?.missingRelics ?? [])].some((r) => r.era === e))];
@@ -113,7 +115,7 @@ export default function Relics() {
       key={id}
       onClick={() => { if (sortMode === id) setSortDesc((d) => !d); else { setSortMode(id); setSortDesc(false); } }}
       className={`h-full px-2.5 rounded-md text-[13px] font-medium transition-all flex items-center gap-1 ${sortMode === id ? ACTIVE : IDLE}`}>
-      {icon && <img src={icon} className="w-3.5 h-3.5 object-contain" alt="" />}{label}
+      {icon && <img loading="lazy" decoding="async" src={icon} className="w-3.5 h-3.5 object-contain" alt="" />}{label}
       {sortMode === id && (sortDesc ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
     </button>;
 
@@ -146,7 +148,7 @@ export default function Relics() {
       <div className="flex flex-wrap items-center gap-1">
         {eras.map((e) =>
           <button key={e} onClick={() => setEra(e)} className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-all flex items-center gap-1.5 ${era === e ? ACTIVE : IDLE}`}>
-            {e !== 'All' && iconSrc(e) && <img src={iconSrc(e)} className="w-4 h-4 object-contain" alt="" />}
+            {e !== 'All' && iconSrc(e) && <img loading="lazy" decoding="async" src={iconSrc(e)} className="w-4 h-4 object-contain" alt="" />}
             {e === 'All' ? t('relics.all') : t('eras.' + e)}
           </button>
         )}
@@ -162,7 +164,7 @@ export default function Relics() {
         </div>
         {inventoryData?.account &&
           <div className="flex items-center gap-2 h-9 px-2.5 rounded-lg bg-black/20 ring-1 ring-inset ring-kronos-border" title={resolveGameTerm('/Lotus/Language/Items/VoidTearDrop', locale)}>
-            {uiPath && <img src={convertFileSrc(`${uiPath}/VoidTraces.png`)} alt="" className="w-5 h-5 object-contain" />}
+            {uiPath && <img loading="lazy" decoding="async" src={convertFileSrc(`${uiPath}/VoidTraces.png`)} alt="" className="w-5 h-5 object-contain" />}
             <span className="text-[13px] font-semibold text-kronos-text tabular-nums">{inventoryData.account.void_traces}<span className="text-kronos-dim font-normal"> / {inventoryData.account.void_traces_max}</span></span>
           </div>}
       </div>
@@ -193,8 +195,8 @@ export default function Relics() {
         <div className="grid grid-cols-[1fr_3.5rem_3.5rem_3.5rem] items-center gap-2 px-3 h-7 text-[11px] text-kronos-dim border-b border-white/[0.06]">
           <span>{tl('relics.col_refinement', 'Refinement')}</span>
           <span className="text-right">{tl('relics.col_owned', 'Owned')}</span>
-          <span className="flex items-center justify-end gap-1">{iconSrc('Platinum') && <img src={iconSrc('Platinum')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
-          <span className="flex items-center justify-end gap-1">{iconSrc('Ducats') && <img src={iconSrc('Ducats')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
+          <span className="flex items-center justify-end gap-1">{iconSrc('Platinum') && <img loading="lazy" decoding="async" src={iconSrc('Platinum')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
+          <span className="flex items-center justify-end gap-1">{iconSrc('Ducats') && <img loading="lazy" decoding="async" src={iconSrc('Ducats')} className="w-3.5 h-3.5" alt="" />}Avg.</span>
         </div>
         {r.rows.map((row) =>
           <div key={row.q} className="grid grid-cols-[1fr_3.5rem_3.5rem_3.5rem] items-center gap-2 px-3 h-8 text-[14px]">
@@ -255,9 +257,7 @@ export default function Relics() {
             <div className="rounded-xl bg-kronos-surface ring-1 ring-inset ring-kronos-border py-12 text-center text-sm text-kronos-dim">
               {(inventoryData.relics ?? []).length === 0 && view === 'owned' ? t('relics.no_relics_inventory') : t('relics.no_relics_search')}
             </div> :
-            <FitGrid base={420} k={cardSize.k} gap={12}>
-              {relics.map(renderCard)}
-            </FitGrid>
+            <FitGrid base={420} k={cardSize.k} gap={12} items={relics} renderItem={renderCard} />
       }
     </PageLayout>
   );

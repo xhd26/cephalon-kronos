@@ -89,7 +89,7 @@ export default function NewItemsNotice() {
               {pending.map((i) =>
                 <div key={i.unique_name} className="flex items-center gap-3 px-2.5 py-2 rounded-lg bg-kronos-surface">
                   <div className="w-11 h-11 rounded-lg bg-black/20 flex items-center justify-center flex-shrink-0 p-1">
-                    {i.image ? <img src={i.image} alt="" className="max-w-full max-h-full object-contain" /> : <Package size={18} className="text-kronos-dim" />}
+                    {i.image ? <img loading="lazy" decoding="async" src={i.image} alt="" className="max-w-full max-h-full object-contain" /> : <Package size={18} className="text-kronos-dim" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[14px] font-medium text-kronos-text truncate">{i.name}</p>

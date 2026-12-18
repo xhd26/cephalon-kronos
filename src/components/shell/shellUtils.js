@@ -7,7 +7,8 @@ export function useTr() {
   const { t } = useUi();
   return useCallback((key, fallback, params) => {
     const v = t(key, params);
-    return v === key && fallback != null ? fallback : v;
+    if (v !== key || fallback == null) return v;
+    return params ? fallback.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)) : fallback;
   }, [t]);
 }
 

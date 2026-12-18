@@ -544,7 +544,7 @@ pub fn stop_scanner(app: &AppHandle) {
     crate::logger::log_to_disk(app, "[LOG SCANNER] stop_scanner called - stopping watcher thread");
     SCANNER_GENERATION.fetch_add(1, Ordering::SeqCst);
     IS_SCANNING.store(false, Ordering::SeqCst);
-    SCANNER_STATUS.store(0, Ordering::SeqCst);
+    set_scanner_status(0);
     crate::ocr::ICON_SCAN_ACTIVE.store(false, Ordering::SeqCst);
     crate::overlay_utils::stop_focus_watcher();
     clear_pid_cache();
@@ -552,6 +552,19 @@ pub fn stop_scanner(app: &AppHandle) {
 
 pub fn is_scanning() -> bool {
     IS_SCANNING.load(Ordering::SeqCst)
+}
+
+/// App handle for pushing scanner status changes to the UI.
+static SCANNER_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// Set the scanner status and, when it changed, tell the UI (event
+/// `scanner-status`) so it does not have to poll.
+fn set_scanner_status(v: u8) {
+    if SCANNER_STATUS.swap(v, Ordering::SeqCst) != v {
+        if let Some(app) = SCANNER_APP.get() {
+            let _ = app.emit("scanner-status", get_scanner_status());
+        }
+    }
 }
 
 #[tauri::command]
@@ -792,6 +805,7 @@ pub fn get_warframe_pid() -> Option<u32> {
 }
 
 pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> {
+    let _ = SCANNER_APP.set(app.clone());
     if IS_SCANNING.load(Ordering::SeqCst) {
         return Err("Already scanning".to_string());
     }
@@ -799,7 +813,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
     IS_SCANNING.store(true, Ordering::SeqCst);
     // Show "waiting" immediately so the UI responds right away;
     // the watcher thread will refine this to "active" or "stale_offset".
-    SCANNER_STATUS.store(1, Ordering::SeqCst);
+    set_scanner_status(1);
 
     let app_inner = app.clone();
 
@@ -856,7 +870,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
                     if !logged_waiting {
                         crate::logger::log_to_disk(&app_inner, "[MEMORY WATCHER] Waiting for Warframe process...");
                         logged_waiting = true;
-                        SCANNER_STATUS.store(1, Ordering::SeqCst);
+                        set_scanner_status(1);
                     }
                     std::thread::sleep(std::time::Duration::from_secs(2));
                     continue;
@@ -936,7 +950,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
                     } else {
                         if !logged_waiting {
                             logged_waiting = true;
-                            SCANNER_STATUS.store(1, Ordering::SeqCst);
+                            set_scanner_status(1);
                         }
                         crate::logger::log_to_disk(&app_inner,
                             "[MEMORY WATCHER] All discovery attempts exhausted, retrying...");
@@ -949,7 +963,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
             // ── Steady state: read, delta-diff, parse ──────────────────────
             if let Err(e) = crate::mem_reader::read_ring_buffer(pid, &offsets, &mut raw) {
                 if ever_hooked {
-                    SCANNER_STATUS.store(3, Ordering::SeqCst);
+                    set_scanner_status(3);
                 }
                 crate::logger::log_to_disk(&app_inner, &format!(
                     "[MEMORY WATCHER] Read error ({:?}), retrying...", e
@@ -1015,7 +1029,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
                 // First cycle done  -  mark hooked and save baseline.
                 if !ever_hooked {
                     ever_hooked = true;
-                    SCANNER_STATUS.store(2, Ordering::SeqCst);
+                    set_scanner_status(2);
                     logged_waiting = false;
                     app_inner.emit("scanner-hooked", ()).unwrap_or_default();
                     crate::overlay_utils::spawn_focus_watcher(&app_inner);
@@ -1028,7 +1042,7 @@ pub fn spawn_memory_watcher(app: AppHandle) -> Result<LogScannerHandle, String> 
 
             if !ever_hooked {
                 ever_hooked = true;
-                SCANNER_STATUS.store(2, Ordering::SeqCst);
+                set_scanner_status(2);
                 logged_waiting = false;
                 app_inner.emit("scanner-hooked", ()).unwrap_or_default();
                 crate::overlay_utils::spawn_focus_watcher(&app_inner);

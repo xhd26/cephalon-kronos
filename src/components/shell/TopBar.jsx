@@ -2,7 +2,7 @@
 // update notice and the world-panel toggle on the right. It sits on the shell
 // background, above the floating panels.
 
-import { PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Download, Monitor } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Download, Monitor, RefreshCw } from 'lucide-react';
 import { useUi } from '../../contexts/UiContext';
 import { useTr } from './shellUtils';
 
@@ -30,6 +30,7 @@ function Status({ dotClass, label, title }) {
 export default function TopBar({
   uiIcon, monitorResult, scannerStatus, updateAvailable,
   onOpenSettings, worldPanelOpen, onToggleWorldPanel, navOpen, onToggleNav, onFitScreen,
+  onSyncNow, needsSync = false, syncing = false,
 }) {
   const { t } = useUi();
   const tr = useTr();
@@ -67,6 +68,19 @@ export default function TopBar({
           {uiIcon('IconKronos.png') && <img src={uiIcon('IconKronos.png')} alt="" className="w-full h-full object-contain" />}
         </div>
         <span className="text-[17px] font-semibold tracking-tight text-kronos-text whitespace-nowrap">Cephalon Kronos</span>
+        {onSyncNow &&
+          <button
+            onClick={onSyncNow}
+            title={tr('shell.sync_now_tip', 'Connect to Warframe and download your inventory')}
+            className={`ml-2 flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] whitespace-nowrap transition-colors ring-1 ring-inset
+              ${needsSync
+                ? 'bg-kronos-accent/20 text-kronos-text ring-kronos-accent/50 hover:bg-kronos-accent/30'
+                : 'bg-kronos-surface text-kronos-text/85 ring-kronos-border hover:bg-kronos-surface-hover'}`}>
+            <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
+            {syncing ? tr('shell.syncing', 'Searching…') : tr('shell.sync_now', 'Sync now')}
+            {needsSync && !syncing && <span className="w-1.5 h-1.5 rounded-full bg-kronos-accent animate-pulse" />}
+          </button>
+        }
       </div>
 
       {/* Status + controls */}

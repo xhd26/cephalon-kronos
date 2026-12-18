@@ -94,12 +94,10 @@ function SidebarContent() {
   }, [])
 
   useEffect(() => {
-    const check = () => {
-      invoke('get_scanner_status').then(setScannerStatus).catch(() => setScannerStatus('idle'))
-    }
-    check()
-    const iv = setInterval(check, 5000)
-    return () => clearInterval(iv)
+    // Read once, then follow the backend's pushed status changes.
+    invoke('get_scanner_status').then(setScannerStatus).catch(() => setScannerStatus('idle'))
+    const un = listen('scanner-status', (e) => setScannerStatus(e.payload || 'idle'))
+    return () => { un.then(f => f()) }
   }, [])
 
   // ── Resize handle (pointer-event-based with capture) ──

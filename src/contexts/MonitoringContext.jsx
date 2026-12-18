@@ -679,6 +679,10 @@ export function MonitoringProvider({ children }) {
     return () => clearInterval(iv)
   }, [])
   const [nextRetryAt, setNextRetryAt] = useState(0)
+  const [needsSync, setNeedsSync] = useState(false)
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false)
+  const [authSearch, setAuthSearch] = useState({ status: 'idle', mode: 'active', pass: 0, elapsedMs: 0, passMs: 0, reason: null })
+  const firstSyncStartedRef = useRef(false)
 
   const hasCachedData = useCallback(async () => {
     if (hasCachedDataRef.current) return true
@@ -693,22 +697,49 @@ export function MonitoringProvider({ children }) {
     setIsInventoryLoading(true)
     try {
       const raw = await invoke('call_api_helper')
+      // Same inventory as last time: keep what is on screen, just mark it fresh.
+      if (raw && raw.unchanged) {
+        const tsStr = String(Date.now())
+        setLastUpdate(tsStr)
+        localStorage.setItem('lastUpdate', tsStr)
+        setMonitorResult('success')
+        setStatusText('Syncing active')
+        setNeedsSync(false)
+        setSetting('inventory_first_sync_done', true)
+        // First sync of a session with no data on screen yet: load the cache.
+        if (!rawInventoryRef.current && !testInventoryRef.current) {
+          const cached = await invoke('sidebar_load_inventory').catch(() => null)
+          if (cached?.inventory) applyRaw(cached.inventory, Date.now())
+        }
+        return 'success'
+      }
       if (raw && typeof raw === 'object' && raw.Suits) {
         // While the test inventory is switched on, keep showing it.
         if (!testInventoryRef.current) applyRaw(raw, Date.now())
         setMonitorResult('success')
         setStatusText('Syncing active')
+        setNeedsSync(false)
+        setSetting('inventory_first_sync_done', true)
         return 'success'
       }
       setMonitorResult('error')
       setStatusText('Inventory fetch returned no data')
       return 'error'
-    } catch {
+    } catch (err) {
+      // No auth this session (or the game rejected it): Kronos never searches
+      // the game's memory by itself, the user clicks Sync now.
+      const noAuth = /NO_AUTH|AUTH_EXPIRED/.test(String(err))
+      if (noAuth) setNeedsSync(true)
       if (await hasCachedData()) {
         hasCachedDataRef.current = true
         setMonitorResult('cached')
-        setStatusText('Game not running, using cached data')
+        setStatusText(noAuth ? 'Click Sync now to connect to Warframe' : 'Game not running, using cached data')
         return 'cached'
+      }
+      if (noAuth) {
+        setMonitorResult('error')
+        setStatusText('Click Sync now to connect to Warframe')
+        return 'error'
       }
       setMonitorResult('error')
       setStatusText('Could not connect to Warframe')
@@ -719,16 +750,79 @@ export function MonitoringProvider({ children }) {
     }
   }, [applyRaw, hasCachedData])
 
-  // The backend watches Warframe's memory until the game makes a server
-  // request; when it catches the auth, sync right away instead of waiting
-  // for the next 3-minute poll.
+  // ── Sync now: user-started search for the game's auth ──────────
+  // Kronos only searches the game's memory when the user clicks Sync now,
+  // or once by itself on the very first launch on this PC. A found auth
+  // lasts the whole game session, so later syncs cost nothing.
   useEffect(() => {
-    const un = listen('inventory-auth-found', () => {
-      setStatusText('Connected to Warframe, syncing…')
-      callApiHelper().catch(() => { })
-    })
-    return () => { un.then((f) => f()) }
+    const subs = [
+      listen('inventory-auth-found', () => {
+        setStatusText('Connected to Warframe, syncing…')
+        setAuthSearch(s => ({ ...s, status: 'found' }))
+        callApiHelper().catch(() => { })
+      }),
+      listen('auth-search-progress', (e) => {
+        const p = e.payload || {}
+        // Remember how fast an active pass really runs here, for estimates.
+        if (p.mode === 'active' && p.bytes > 64 * 1024 * 1024 && p.passMs > 0) {
+          setSetting('auth_scan_bps', Math.round(p.bytes / (p.passMs / 1000)))
+        }
+        setAuthSearch(s => ({ ...s, status: s.status === 'found' ? 'found' : 'searching', pass: p.pass, elapsedMs: p.elapsedMs, passMs: p.passMs }))
+      }),
+      listen('auth-search-ended', (e) => {
+        const p = e.payload || {}
+        setAuthSearch(s => p.found ? { ...s, status: 'found' } : { ...s, status: p.reason === 'cancelled' ? 'idle' : 'failed', reason: p.reason })
+      }),
+    ]
+    return () => { subs.forEach(u => u.then(f => f())) }
   }, [callApiHelper])
+
+  const estimateAuthSearch = useCallback(() => {
+    const known = Number(getSetting('auth_scan_bps', 0)) || null
+    return invoke('auth_search_estimate', { knownBytesPerSec: known })
+  }, [])
+
+  const startAuthSearch = useCallback(async (mode = 'active') => {
+    setAuthSearch({ status: 'searching', mode, pass: 0, elapsedMs: 0, passMs: 0, reason: null })
+    setSyncDialogOpen(true)
+    try {
+      await invoke('auth_search_start', { mode, maxSecs: mode === 'full' ? 300 : 120 })
+    } catch (err) {
+      setAuthSearch(s => ({ ...s, status: 'failed', reason: String(err) }))
+    }
+  }, [])
+
+  const cancelAuthSearch = useCallback(() => {
+    invoke('auth_search_cancel').catch(() => { })
+    setAuthSearch(s => ({ ...s, status: 'idle' }))
+  }, [])
+
+  // First launch ever on this PC: search everything once by itself, as soon
+  // as the game is running and inventory sync is on. Never again after that.
+  useEffect(() => {
+    if (getSetting('inventory_first_sync_done', false)) return
+    let stopped = false
+    let iv = null
+    const tick = async () => {
+      if (stopped || firstSyncStartedRef.current) return
+      if (testInventoryRef.current || getSetting('inventory_first_sync_done', false)) return
+      const st = await invoke('auth_status').catch(() => null)
+      if (!st || stopped) return
+      if (st.hasAuth) return
+      if (st.gameRunning && !st.searching) {
+        firstSyncStartedRef.current = true
+        startAuthSearch('full')
+      }
+    }
+    ;(async () => {
+      // A PC that already has a saved inventory has synced before.
+      if (await hasCachedData()) { setSetting('inventory_first_sync_done', true); return }
+      if (stopped || !isMonitoring) return
+      tick()
+      iv = setInterval(tick, 20_000)
+    })()
+    return () => { stopped = true; if (iv) clearInterval(iv) }
+  }, [isMonitoring, startAuthSearch, hasCachedData])
 
   const startMonitoring = useCallback(async (intervalMs = 180_000) => {
     if (isMonitoring) return
@@ -1224,6 +1318,7 @@ export function MonitoringProvider({ children }) {
       exportData, spIncursions, arbys, archonModifiers, arbitrationModifiers,
       dict, suppDict, EC, ERg, EI, nameToImage, uniqueNameToName, ES, ENW, ENWRawRewards, ExportImages, ExportTextIcons, arbyTiers: ARBI_GRADE_BY_NODE, dropIndex,
       isMonitoring, monitorResult, autoStart, setAutoStart, lastUpdate, nextRetryAt, rawInventory, inventoryData, isInventoryLoading, worldState, setWorldState, statusText,
+      needsSync, authSearch, syncDialogOpen, setSyncDialogOpen, estimateAuthSearch, startAuthSearch, cancelAuthSearch,
       isTestInventory, loadTestInventory, clearTestInventory,
       masteryProgress, allPrices, isPriceLoading, priceFetchProgress, priceLastUpdated, refreshPrices,
       startMonitoring, stopMonitoring, manualRefresh, callApiHelper,

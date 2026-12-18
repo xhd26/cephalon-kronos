@@ -15,6 +15,7 @@ import { PageLayout, Input, MonitorState, Tooltip } from '../components/UI';
 import { useMonitoring } from '../contexts/MonitoringContext';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ItemDetailPanel from '../components/ItemDetailPanel';
+import { useDebounced } from '../lib/useDebounced';
 
 
 
@@ -89,6 +90,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
   const { inventoryData, isInventoryLoading, allPrices, isPriceLoading, priceFetchProgress, dropIndex, ExportImages, exportData, cardImagesPath, ExportTextIcons } = useMonitoring();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchTerm = useDebounced(searchQuery, 150);
   const [currentFilters, setCurrentFilters] = useState({});
   const [sortCriteria, setSortCriteria] = useState('name');
   const [sortDirection, setSortDirection] = useState('asc');
@@ -278,8 +280,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
 
   const filteredItems = useMemo(() => {
     let items = tabItems;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
       items = items.filter((item) => {
         const itemName = (item.name ?? '').toLowerCase();
         const components = (item.components ?? []).map((c) => c.toLowerCase());
@@ -353,7 +355,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
       return sortDirection === 'asc' ? av < bv ? -1 : av > bv ? 1 : 0 : av < bv ? 1 : av > bv ? -1 : 0;
     });
     return items;
-  }, [tabItems, searchQuery, currentFilters, activeTab, sortCriteria, sortDirection, primeViewMode, valueMetric]);
+  }, [tabItems, searchTerm, currentFilters, activeTab, sortCriteria, sortDirection, primeViewMode, valueMetric]);
 
   const sortOptions = activeTab === 'prime_parts' && primeViewMode === 'parts'
     ? [{ id: 'name', label: t('ui.inventory.sort_name') }, { id: 'quantity', label: t('ui.inventory.sort_count') }, { id: 'value', label: t('ui.inventory.sort_value') }]
@@ -414,8 +416,8 @@ export default function Inventory({ initialTab = 'all' } = {}) {
     </Tooltip>;
   const priceChip = (plat, ducats) => (plat > 0 || ducats > 0) &&
     <span className="flex items-center gap-2 text-[13px] font-semibold tabular-nums">
-      {plat > 0 && <span className="flex items-center gap-1 text-kronos-text">{plat}<img src={iconSrc('Platinum') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
-      {ducats > 0 && <span className="flex items-center gap-1 text-amber-300">{ducats}<img src={iconSrc('Ducats') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
+      {plat > 0 && <span className="flex items-center gap-1 text-kronos-text">{plat}<img loading="lazy" decoding="async" src={iconSrc('Platinum') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
+      {ducats > 0 && <span className="flex items-center gap-1 text-amber-300">{ducats}<img loading="lazy" decoding="async" src={iconSrc('Ducats') ?? ''} className="w-4 h-4 object-contain" alt="" /></span>}
     </span>;
   const masteryBadge = (mastered) =>
     <span
@@ -615,7 +617,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
               <Box size={26} className="text-kronos-dim/40" />}
             {!isUnowned && item.formas > 0 &&
               <span className="absolute -top-1.5 -left-1.5 flex items-center gap-0.5 h-5 pl-1 pr-0.5 rounded-md bg-kronos-bg ring-1 ring-inset ring-amber-300/40 text-[11px] font-bold text-amber-300" title="Forma">
-                {item.formas}<img src={iconsPath ? convertFileSrc(`${iconsPath}/Forma.png`) : ''} className="w-3.5 h-3.5 object-contain" alt="" />
+                {item.formas}<img loading="lazy" decoding="async" src={iconsPath ? convertFileSrc(`${iconsPath}/Forma.png`) : ''} className="w-3.5 h-3.5 object-contain" alt="" />
               </span>}
           </div>
           <div className="flex-1 min-w-0 space-y-1.5">
@@ -672,9 +674,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
                 <>
                   {(priceFetchProgress || isPriceLoading) &&
                     <p className="text-xs text-kronos-accent px-1">{priceFetchProgress ? `Fetching plat values ${priceFetchProgress.current}/${priceFetchProgress.total}…` : t('ui.inventory.fetching_prices')}</p>}
-                  <FitGrid base={400} k={cardSize.k} gap={12}>
-                    {filteredItems.map(renderSetCard)}
-                  </FitGrid>
+                  <FitGrid base={400} k={cardSize.k} gap={12} items={filteredItems} renderItem={renderSetCard} />
                 </> :
                 activeTab === 'ayatan' ?
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pb-4">
@@ -686,11 +686,11 @@ export default function Inventory({ initialTab = 'all' } = {}) {
                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-5 transition-opacity duration-200 group-hover:opacity-0">
                               <div className="flex gap-6 items-center">
                                 <div className="flex flex-col items-center gap-1">
-                                  <img src={starImg('OroFusexOrnamentB')} className="w-8 h-8 object-contain" alt="" />
+                                  <img loading="lazy" decoding="async" src={starImg('OroFusexOrnamentB')} className="w-8 h-8 object-contain" alt="" />
                                   <span className="text-sm font-black text-yellow-400">{item.amberCount.toLocaleString()}</span>
                                 </div>
                                 <div className="flex flex-col items-center gap-1">
-                                  <img src={starImg('OroFusexOrnamentA')} className="w-8 h-8 object-contain" alt="" />
+                                  <img loading="lazy" decoding="async" src={starImg('OroFusexOrnamentA')} className="w-8 h-8 object-contain" alt="" />
                                   <span className="text-sm font-black text-cyan-400">{item.cyanCount.toLocaleString()}</span>
                                 </div>
                               </div>
@@ -715,10 +715,10 @@ export default function Inventory({ initialTab = 'all' } = {}) {
                           }
                           <div className="w-24 flex-shrink-0 flex items-center justify-center p-3">
                             {item.image ?
-                              <img src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
+                              <img loading="lazy" decoding="async" src={item.image} alt="" className="max-w-full max-h-full object-contain" onError={handleImgError} /> :
 
                               <div className="w-12 h-12 flex items-center justify-center bg-kronos-panel/30 rounded-lg">
-                                <img src={uiPath ? convertFileSrc(`${uiPath}/Ayatan.png`) : ''} alt="" className="max-w-[60%] max-h-[60%] object-contain opacity-30" />
+                                <img loading="lazy" decoding="async" src={uiPath ? convertFileSrc(`${uiPath}/Ayatan.png`) : ''} alt="" className="max-w-[60%] max-h-[60%] object-contain opacity-30" />
                               </div>
                             }
                           </div>
@@ -730,10 +730,10 @@ export default function Inventory({ initialTab = 'all' } = {}) {
                             </p>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               {Array.from({ length: item.amberSlots }).map((_, i) =>
-                                <img key={`a-${i}`} src={uiPath ? convertFileSrc(`${uiPath}/OroFusexOrnamentB.png`) : ''} className="w-4 h-4 object-contain" alt="" />
+                                <img loading="lazy" decoding="async" key={`a-${i}`} src={uiPath ? convertFileSrc(`${uiPath}/OroFusexOrnamentB.png`) : ''} className="w-4 h-4 object-contain" alt="" />
                               )}
                               {Array.from({ length: item.cyanSlots }).map((_, i) =>
-                                <img key={`c-${i}`} src={uiPath ? convertFileSrc(`${uiPath}/OroFusexOrnamentA.png`) : ''} className="w-4 h-4 object-contain" alt="" />
+                                <img loading="lazy" decoding="async" key={`c-${i}`} src={uiPath ? convertFileSrc(`${uiPath}/OroFusexOrnamentA.png`) : ''} className="w-4 h-4 object-contain" alt="" />
                               )}
                             </div>
                           </div>
@@ -741,9 +741,7 @@ export default function Inventory({ initialTab = 'all' } = {}) {
 
                     })}
                   </div> :
-                  <FitGrid base={306} k={cardSize.k} gap={12}>
-                    {filteredItems.map(renderItemCard)}
-                  </FitGrid>
+                  <FitGrid base={306} k={cardSize.k} gap={12} items={filteredItems} renderItem={renderItemCard} />
         }
       </div>
     </PageLayout>
@@ -768,7 +766,7 @@ function renderHeaderStats(inventoryData, iconsPath) {
   const iconSrc = (name) => iconsPath ? convertFileSrc(`${iconsPath}/${name}.png`) : null;
   const StatWidget = ({ icon, label, value, accent = 'text-kronos-dim', tooltip = null }) =>
     <div className="flex items-stretch gap-1.5 min-w-[50px] relative group">
-      {icon && <img src={icon} className="w-[30px] object-contain flex-shrink-0 self-stretch" alt="" />}
+      {icon && <img loading="lazy" decoding="async" src={icon} className="w-[30px] object-contain flex-shrink-0 self-stretch" alt="" />}
       <div className="flex flex-col justify-between py-[1px] min-w-0">
         <span className={`text-[11px] ${accent} font-medium leading-tight`}>{label}</span>
         <span className="text-sm font-bold text-kronos-text leading-tight">{value}</span>
@@ -787,12 +785,12 @@ function renderHeaderStats(inventoryData, iconsPath) {
           <div className="absolute top-full right-0 mt-2 p-3 bg-kronos-bg border border-white/10 rounded-lg shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-[110] min-w-[180px] glass-panel">
             <div className="space-y-3">
               <div className="flex justify-between items-center gap-3">
-                <span className="flex items-center gap-2 text-[15px] text-kronos-dim uppercase font-bold whitespace-nowrap">{iconSrc('Forma') && <img src={iconSrc('Forma')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_standard')}</span>
+                <span className="flex items-center gap-2 text-[15px] text-kronos-dim uppercase font-bold whitespace-nowrap">{iconSrc('Forma') && <img loading="lazy" decoding="async" src={iconSrc('Forma')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_standard')}</span>
                 <span className="text-[15px] font-bold text-kronos-text tabular-nums">{forma}</span>
               </div>
-              {aura_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-blue-300 uppercase font-bold whitespace-nowrap">{iconSrc('FormaUmbra') && <img src={iconSrc('FormaUmbra')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_aura')}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{aura_forma}</span></div>}
-              {stance_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-green-300 uppercase font-bold whitespace-nowrap">{iconSrc('FormaStance') && <img src={iconSrc('FormaStance')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_stance')}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{stance_forma}</span></div>}
-              {umbra_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-purple-400 uppercase font-bold whitespace-nowrap">{iconSrc('OmegaForma') && <img src={iconSrc('OmegaForma')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{resolveGameTerm('/Lotus/Language/Sacrifice/UmbraAvatarName', locale)}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{umbra_forma}</span></div>}
+              {aura_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-blue-300 uppercase font-bold whitespace-nowrap">{iconSrc('FormaUmbra') && <img loading="lazy" decoding="async" src={iconSrc('FormaUmbra')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_aura')}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{aura_forma}</span></div>}
+              {stance_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-green-300 uppercase font-bold whitespace-nowrap">{iconSrc('FormaStance') && <img loading="lazy" decoding="async" src={iconSrc('FormaStance')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{t('ui.inventory.forma_stance')}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{stance_forma}</span></div>}
+              {umbra_forma > 0 && <div className="flex justify-between items-center gap-3"><span className="flex items-center gap-2 text-[15px] text-purple-400 uppercase font-bold whitespace-nowrap">{iconSrc('OmegaForma') && <img loading="lazy" decoding="async" src={iconSrc('OmegaForma')} className="w-8 h-8 object-contain flex-shrink-0" alt="" />}{resolveGameTerm('/Lotus/Language/Sacrifice/UmbraAvatarName', locale)}</span><span className="text-[15px] font-bold text-kronos-text tabular-nums">{umbra_forma}</span></div>}
             </div>
           </div>
         } />
